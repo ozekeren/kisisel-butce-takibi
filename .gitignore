@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.pytest_cache/
+
+# Veritabanı ve gizli ayarlar (O10)
+*.db
+*.sqlite
+*.sqlite3
+.env
+sunucu/.env
+
+# Node / React
+node_modules/
+istemci/dist/
+istemci/.vite/
+
+# Editör / İşletim sistemi
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
