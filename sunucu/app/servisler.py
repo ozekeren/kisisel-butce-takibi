@@ -1,0 +1,497 @@
+from datetime import date
+
+from fastapi import Depends, HTTPException
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.guvenlik import mevcut_kullanici
+from app.modeller import Butce, Hesap, Islem, Kategori, Kullanici
+from app.semalar import (
+    AylikRaporCikti,
+    ButceCikti,
+    ButceDurumuCikti,
+    ButceGirdi,
+    ButceGuncelleGirdi,
+    HesapCikti,
+    HesapGirdi,
+    IslemCikti,
+    IslemGirdi,
+    KategoriCikti,
+    KategoriGirdi,
+    KategoriHarcamaCikti,
+)
+from app.veritabani import get_db
+
+
+def ay_dogrula(ay: str) -> str:
+    """YYYY-AA biçimini doğrular; geçersizse 422 fırlatır."""
+    try:
+        if len(ay) != 7 or ay[4] != "-":
+            raise ValueError
+        yil = int(ay[:4])
+        ay_no = int(ay[5:])
+        if yil < 2000 or yil > 2100 or not 1 <= ay_no <= 12:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Ay biçimi YYYY-AA olmalıdır (ör. 2026-11)",
+        ) from None
+    return ay
+
+
+def tarih_dogrula(tarih: str, alan_adi: str = "tarih") -> str:
+    """YYYY-AA-GG biçimini doğrular; geçersizse 422 fırlatır."""
+    try:
+        if len(tarih) != 10:
+            raise ValueError
+        date.fromisoformat(tarih)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{alan_adi} biçimi YYYY-AA-GG olmalıdır",
+        ) from None
+    return tarih
+
+
+class ButceServisi:
+    """Her sorguyu oturum açmış kullanıcının kimliğiyle sınırlayan veri erişim servisi.
+
+    Başka kullanıcıya ait kayıtlar bilgi sızdırmamak için 403 yerine 404 döndürür.
+    """
+
+    def __init__(self, db: Session, kullanici_id: int) -> None:
+        self.db = db
+        self.kullanici_id = kullanici_id
+
+    # --- Sahiplik yardımcıları ---
+
+    def _hesap_getir(self, hesap_id: int) -> Hesap:
+        hesap = self.db.get(Hesap, hesap_id)
+        if hesap is None or hesap.kullanici_id != self.kullanici_id:
+            raise HTTPException(status_code=404, detail="Hesap bulunamadı")
+        return hesap
+
+    def _kategori_erisim_getir(self, kategori_id: int) -> Kategori:
+        kategori = self.db.get(Kategori, kategori_id)
+        if kategori is None or (
+            kategori.kullanici_id is not None
+            and kategori.kullanici_id != self.kullanici_id
+        ):
+            raise HTTPException(status_code=404, detail="Kategori bulunamadı")
+        return kategori
+
+    def _islem_getir(self, islem_id: int) -> Islem:
+        stmt = (
+            select(Islem)
+            .options(joinedload(Islem.hesap), joinedload(Islem.kategori))
+            .where(Islem.id == islem_id, Islem.kullanici_id == self.kullanici_id)
+        )
+        islem = self.db.execute(stmt).scalar_one_or_none()
+        if islem is None:
+            raise HTTPException(status_code=404, detail="İşlem bulunamadı")
+        return islem
+
+    def _butce_getir(self, butce_id: int) -> Butce:
+        stmt = (
+            select(Butce)
+            .options(joinedload(Butce.kategori))
+            .where(Butce.id == butce_id, Butce.kullanici_id == self.kullanici_id)
+        )
+        butce = self.db.execute(stmt).scalar_one_or_none()
+        if butce is None:
+            raise HTTPException(status_code=404, detail="Bütçe bulunamadı")
+        return butce
+
+    @staticmethod
+    def _islem_cikti(islem: Islem) -> IslemCikti:
+        return IslemCikti(
+            id=islem.id,
+            hesap_id=islem.hesap_id,
+            hesap_adi=islem.hesap.ad,
+            kategori_id=islem.kategori_id,
+            kategori_adi=islem.kategori.ad,
+            kategori_turu=islem.kategori.tur,
+            tutar_kurus=islem.tutar_kurus,
+            tarih=islem.tarih,
+            aciklama=islem.aciklama,
+        )
+
+    @staticmethod
+    def _kategori_cikti(kategori: Kategori) -> KategoriCikti:
+        return KategoriCikti(
+            id=kategori.id,
+            ad=kategori.ad,
+            tur=kategori.tur,
+            varsayilan=kategori.kullanici_id is None,
+        )
+
+    # --- Hesaplar ---
+
+    def _hesap_hareket_netleri(self, hesap_id: int | None = None) -> dict[int, int]:
+        stmt = (
+            select(Islem.hesap_id, Kategori.tur, func.sum(Islem.tutar_kurus))
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .where(Islem.kullanici_id == self.kullanici_id)
+            .group_by(Islem.hesap_id, Kategori.tur)
+        )
+        if hesap_id is not None:
+            stmt = stmt.where(Islem.hesap_id == hesap_id)
+
+        netler: dict[int, int] = {}
+        for h_id, tur, toplam in self.db.execute(stmt).all():
+            tutar = int(toplam or 0)
+            fark = tutar if tur == "gelir" else -tutar
+            netler[h_id] = netler.get(h_id, 0) + fark
+        return netler
+
+    def hesaplari_listele(self) -> list[HesapCikti]:
+        stmt = (
+            select(Hesap)
+            .where(Hesap.kullanici_id == self.kullanici_id)
+            .order_by(Hesap.id)
+        )
+        hesaplar = list(self.db.execute(stmt).scalars().all())
+        netler = self._hesap_hareket_netleri()
+        return [
+            HesapCikti(
+                id=h.id,
+                ad=h.ad,
+                tur=h.tur,
+                acilis_kurus=h.acilis_kurus,
+                guncel_bakiye_kurus=h.acilis_kurus + netler.get(h.id, 0),
+            )
+            for h in hesaplar
+        ]
+
+    def hesap_getir(self, hesap_id: int) -> HesapCikti:
+        hesap = self._hesap_getir(hesap_id)
+        netler = self._hesap_hareket_netleri(hesap.id)
+        return HesapCikti(
+            id=hesap.id,
+            ad=hesap.ad,
+            tur=hesap.tur,
+            acilis_kurus=hesap.acilis_kurus,
+            guncel_bakiye_kurus=hesap.acilis_kurus + netler.get(hesap.id, 0),
+        )
+
+    def hesap_ekle(self, veri: HesapGirdi) -> HesapCikti:
+        hesap = Hesap(
+            kullanici_id=self.kullanici_id,
+            ad=veri.ad.strip(),
+            tur=veri.tur,
+            acilis_kurus=veri.acilis_kurus,
+        )
+        self.db.add(hesap)
+        self.db.commit()
+        self.db.refresh(hesap)
+        return HesapCikti(
+            id=hesap.id,
+            ad=hesap.ad,
+            tur=hesap.tur,
+            acilis_kurus=hesap.acilis_kurus,
+            guncel_bakiye_kurus=hesap.acilis_kurus,
+        )
+
+    def hesap_guncelle(self, hesap_id: int, veri: HesapGirdi) -> HesapCikti:
+        hesap = self._hesap_getir(hesap_id)
+        hesap.ad = veri.ad.strip()
+        hesap.tur = veri.tur
+        hesap.acilis_kurus = veri.acilis_kurus
+        self.db.commit()
+        self.db.refresh(hesap)
+        netler = self._hesap_hareket_netleri(hesap.id)
+        return HesapCikti(
+            id=hesap.id,
+            ad=hesap.ad,
+            tur=hesap.tur,
+            acilis_kurus=hesap.acilis_kurus,
+            guncel_bakiye_kurus=hesap.acilis_kurus + netler.get(hesap.id, 0),
+        )
+
+    def hesap_sil(self, hesap_id: int) -> None:
+        hesap = self._hesap_getir(hesap_id)
+        self.db.delete(hesap)
+        self.db.commit()
+
+    # --- Kategoriler ---
+
+    def kategorileri_listele(self) -> list[KategoriCikti]:
+        stmt = (
+            select(Kategori)
+            .where(
+                or_(
+                    Kategori.kullanici_id.is_(None),
+                    Kategori.kullanici_id == self.kullanici_id,
+                )
+            )
+            .order_by(Kategori.tur, Kategori.ad)
+        )
+        kategoriler = self.db.execute(stmt).scalars().all()
+        return [self._kategori_cikti(k) for k in kategoriler]
+
+    def kategori_ekle(self, veri: KategoriGirdi) -> KategoriCikti:
+        kategori = Kategori(
+            kullanici_id=self.kullanici_id,
+            ad=veri.ad.strip(),
+            tur=veri.tur,
+        )
+        self.db.add(kategori)
+        self.db.commit()
+        self.db.refresh(kategori)
+        return self._kategori_cikti(kategori)
+
+    # --- İşlemler ---
+
+    def islemleri_listele(
+        self,
+        baslangic: str | None = None,
+        bitis: str | None = None,
+        hesap_id: int | None = None,
+        kategori_id: int | None = None,
+        tur: str | None = None,
+        sayfa: int = 1,
+        boyut: int = 20,
+    ) -> list[IslemCikti]:
+        stmt = (
+            select(Islem)
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .options(joinedload(Islem.hesap), joinedload(Islem.kategori))
+            .where(Islem.kullanici_id == self.kullanici_id)
+        )
+        if baslangic:
+            tarih_dogrula(baslangic, "baslangic")
+            stmt = stmt.where(Islem.tarih >= baslangic)
+        if bitis:
+            tarih_dogrula(bitis, "bitis")
+            stmt = stmt.where(Islem.tarih <= bitis)
+        if hesap_id is not None:
+            stmt = stmt.where(Islem.hesap_id == hesap_id)
+        if kategori_id is not None:
+            stmt = stmt.where(Islem.kategori_id == kategori_id)
+        if tur is not None:
+            if tur not in ("gelir", "gider"):
+                raise HTTPException(
+                    status_code=422, detail="Tür yalnızca 'gelir' veya 'gider' olabilir"
+                )
+            stmt = stmt.where(Kategori.tur == tur)
+
+        stmt = (
+            stmt.order_by(Islem.tarih.desc(), Islem.id.desc())
+            .limit(boyut)
+            .offset((sayfa - 1) * boyut)
+        )
+        islemler = self.db.execute(stmt).scalars().all()
+        return [self._islem_cikti(i) for i in islemler]
+
+    def islem_getir(self, islem_id: int) -> IslemCikti:
+        return self._islem_cikti(self._islem_getir(islem_id))
+
+    def islem_ekle(self, veri: IslemGirdi) -> IslemCikti:
+        self._hesap_getir(veri.hesap_id)
+        self._kategori_erisim_getir(veri.kategori_id)
+
+        islem = Islem(
+            kullanici_id=self.kullanici_id,
+            hesap_id=veri.hesap_id,
+            kategori_id=veri.kategori_id,
+            tutar_kurus=veri.tutar_kurus,
+            tarih=veri.tarih,
+            aciklama=veri.aciklama.strip(),
+        )
+        self.db.add(islem)
+        self.db.commit()
+        return self.islem_getir(islem.id)
+
+    def islem_guncelle(self, islem_id: int, veri: IslemGirdi) -> IslemCikti:
+        islem = self._islem_getir(islem_id)
+        self._hesap_getir(veri.hesap_id)
+        self._kategori_erisim_getir(veri.kategori_id)
+
+        islem.hesap_id = veri.hesap_id
+        islem.kategori_id = veri.kategori_id
+        islem.tutar_kurus = veri.tutar_kurus
+        islem.tarih = veri.tarih
+        islem.aciklama = veri.aciklama.strip()
+        self.db.commit()
+        return self.islem_getir(islem.id)
+
+    def islem_sil(self, islem_id: int) -> None:
+        islem = self._islem_getir(islem_id)
+        self.db.delete(islem)
+        self.db.commit()
+
+    # --- Bütçeler ---
+
+    def butceleri_listele(self, ay: str | None = None) -> list[ButceCikti]:
+        stmt = (
+            select(Butce)
+            .options(joinedload(Butce.kategori))
+            .where(Butce.kullanici_id == self.kullanici_id)
+            .order_by(Butce.ay.desc(), Butce.id)
+        )
+        if ay is not None:
+            ay_dogrula(ay)
+            stmt = stmt.where(Butce.ay == ay)
+        butceler = self.db.execute(stmt).scalars().all()
+        return [
+            ButceCikti(
+                id=b.id,
+                kategori_id=b.kategori_id,
+                kategori_adi=b.kategori.ad,
+                ay=b.ay,
+                sinir_kurus=b.sinir_kurus,
+            )
+            for b in butceler
+        ]
+
+    def butce_getir(self, butce_id: int) -> ButceCikti:
+        butce = self._butce_getir(butce_id)
+        return ButceCikti(
+            id=butce.id,
+            kategori_id=butce.kategori_id,
+            kategori_adi=butce.kategori.ad,
+            ay=butce.ay,
+            sinir_kurus=butce.sinir_kurus,
+        )
+
+    def butce_ekle(self, veri: ButceGirdi) -> ButceCikti:
+        kategori = self._kategori_erisim_getir(veri.kategori_id)
+        if kategori.tur != "gider":
+            raise HTTPException(
+                status_code=422,
+                detail="Aylık bütçe yalnızca gider kategorileri için tanımlanabilir",
+            )
+
+        mevcut_stmt = select(Butce).where(
+            Butce.kullanici_id == self.kullanici_id,
+            Butce.kategori_id == veri.kategori_id,
+            Butce.ay == veri.ay,
+        )
+        if self.db.execute(mevcut_stmt).scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Bu kategori ve ay için zaten bir bütçe tanımlı",
+            )
+
+        butce = Butce(
+            kullanici_id=self.kullanici_id,
+            kategori_id=veri.kategori_id,
+            ay=veri.ay,
+            sinir_kurus=veri.sinir_kurus,
+        )
+        self.db.add(butce)
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Bu kategori ve ay için zaten bir bütçe tanımlı",
+            ) from exc
+
+        return ButceCikti(
+            id=butce.id,
+            kategori_id=butce.kategori_id,
+            kategori_adi=kategori.ad,
+            ay=butce.ay,
+            sinir_kurus=butce.sinir_kurus,
+        )
+
+    def butce_guncelle(self, butce_id: int, veri: ButceGuncelleGirdi) -> ButceCikti:
+        butce = self._butce_getir(butce_id)
+        butce.sinir_kurus = veri.sinir_kurus
+        self.db.commit()
+        return ButceCikti(
+            id=butce.id,
+            kategori_id=butce.kategori_id,
+            kategori_adi=butce.kategori.ad,
+            ay=butce.ay,
+            sinir_kurus=butce.sinir_kurus,
+        )
+
+    def butce_sil(self, butce_id: int) -> None:
+        butce = self._butce_getir(butce_id)
+        self.db.delete(butce)
+        self.db.commit()
+
+    # --- Aylık Rapor (E3: SQL func.sum ve group_by ile tek sorguda toplama) ---
+
+    def aylik_rapor(self, ay: str) -> AylikRaporCikti:
+        ay_dogrula(ay)
+        baslangic = f"{ay}-01"
+        bitis = f"{ay}-31"
+
+        toplam_stmt = (
+            select(
+                Kategori.id,
+                Kategori.ad,
+                Kategori.tur,
+                func.sum(Islem.tutar_kurus).label("toplam"),
+            )
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .where(
+                Islem.kullanici_id == self.kullanici_id,
+                Islem.tarih >= baslangic,
+                Islem.tarih <= bitis,
+            )
+            .group_by(Kategori.id, Kategori.ad, Kategori.tur)
+            .order_by(func.sum(Islem.tutar_kurus).desc())
+        )
+        satirlar = self.db.execute(toplam_stmt).all()
+
+        toplam_gelir = 0
+        toplam_gider = 0
+        kategori_harcamalari: list[KategoriHarcamaCikti] = []
+        gider_haritasi: dict[int, int] = {}
+
+        for kat_id, kat_ad, kat_tur, toplam in satirlar:
+            tutar = int(toplam or 0)
+            if kat_tur == "gelir":
+                toplam_gelir += tutar
+            else:
+                toplam_gider += tutar
+                gider_haritasi[kat_id] = tutar
+            kategori_harcamalari.append(
+                KategoriHarcamaCikti(
+                    kategori_id=kat_id,
+                    kategori_adi=kat_ad,
+                    tur=kat_tur,
+                    toplam_kurus=tutar,
+                )
+            )
+
+        butce_stmt = (
+            select(Butce)
+            .options(joinedload(Butce.kategori))
+            .where(Butce.kullanici_id == self.kullanici_id, Butce.ay == ay)
+            .order_by(Butce.id)
+        )
+        butceler = self.db.execute(butce_stmt).scalars().all()
+        butce_durumlari = [
+            ButceDurumuCikti(
+                butce_id=b.id,
+                kategori_id=b.kategori_id,
+                kategori_adi=b.kategori.ad,
+                harcanan_kurus=gider_haritasi.get(b.kategori_id, 0),
+                sinir_kurus=b.sinir_kurus,
+            )
+            for b in butceler
+        ]
+
+        return AylikRaporCikti(
+            ay=ay,
+            toplam_gelir_kurus=toplam_gelir,
+            toplam_gider_kurus=toplam_gider,
+            net_kurus=toplam_gelir - toplam_gider,
+            kategori_harcamalari=kategori_harcamalari,
+            butce_durumlari=butce_durumlari,
+        )
+
+
+def butce_servisi(
+    db: Session = Depends(get_db),
+    kullanici: Kullanici = Depends(mevcut_kullanici),
+) -> ButceServisi:
+    return ButceServisi(db=db, kullanici_id=kullanici.id)
