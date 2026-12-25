@@ -146,7 +146,7 @@ export function ButcelerSayfasi() {
           <h2>
             {duzenlenen
               ? `Bütçe Sınırını Güncelle (${duzenlenen.kategoriAdi})`
-              : `Yeni Bütçe Sınırı (${ay})`}
+              : 'Yeni Bütçe Sınırı'}
           </h2>
           {hata && (
             <p className="hata-kutu" role="alert">

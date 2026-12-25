@@ -559,15 +559,15 @@ button:disabled {
   background: var(--gider);
 }
 
-/* Süzgeçler & Tablo */
-.suzgec-izgara {
+/* Filtreler & Tablo */
+.filtre-izgara {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 0.75rem;
   align-items: end;
 }
 
-.suzgec-temizle {
+.filtre-temizle {
   display: flex;
 }
 

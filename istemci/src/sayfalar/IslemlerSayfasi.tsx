@@ -53,7 +53,7 @@ export function IslemlerSayfasi() {
     [token, baslangic, bitis, hesapId, kategoriId, tur, sayfa],
   );
 
-  function suzgecGuncelle(anahtar: string, deger: string) {
+  function filtreGuncelle(anahtar: string, deger: string) {
     const yeni = new URLSearchParams(parametreler);
     if (deger) {
       yeni.set(anahtar, deger);
@@ -90,7 +90,7 @@ export function IslemlerSayfasi() {
           <h1>İşlemler</h1>
           <p className="alt-metin">
             Gelir ve gider kayıtlarınızı tarih, hesap, kategori ve türe göre
-            süzün.
+            filtreleyin.
           </p>
         </div>
         <Link to="/islemler/yeni" className="dugme-link">
@@ -99,13 +99,13 @@ export function IslemlerSayfasi() {
       </div>
 
       <section className="kart">
-        <div className="suzgec-izgara">
+        <div className="filtre-izgara">
           <label>
             Başlangıç Tarihi
             <input
               type="date"
               value={baslangic}
-              onChange={(e) => suzgecGuncelle('baslangic', e.target.value)}
+              onChange={(e) => filtreGuncelle('baslangic', e.target.value)}
             />
           </label>
           <label>
@@ -113,14 +113,14 @@ export function IslemlerSayfasi() {
             <input
               type="date"
               value={bitis}
-              onChange={(e) => suzgecGuncelle('bitis', e.target.value)}
+              onChange={(e) => filtreGuncelle('bitis', e.target.value)}
             />
           </label>
           <label>
             Hesap
             <select
               value={hesapId}
-              onChange={(e) => suzgecGuncelle('hesapId', e.target.value)}
+              onChange={(e) => filtreGuncelle('hesapId', e.target.value)}
             >
               <option value="">Tümü</option>
               {(hesaplarDurum.veri ?? []).map((h) => (
@@ -134,7 +134,7 @@ export function IslemlerSayfasi() {
             Kategori
             <select
               value={kategoriId}
-              onChange={(e) => suzgecGuncelle('kategoriId', e.target.value)}
+              onChange={(e) => filtreGuncelle('kategoriId', e.target.value)}
             >
               <option value="">Tümü</option>
               {(kategorilerDurum.veri ?? []).map((k) => (
@@ -148,20 +148,20 @@ export function IslemlerSayfasi() {
             Tür
             <select
               value={tur}
-              onChange={(e) => suzgecGuncelle('tur', e.target.value)}
+              onChange={(e) => filtreGuncelle('tur', e.target.value)}
             >
               <option value="">Tümü</option>
               <option value="gelir">Gelir</option>
               <option value="gider">Gider</option>
             </select>
           </label>
-          <div className="suzgec-temizle">
+          <div className="filtre-temizle">
             <button
               type="button"
               className="ikincil-dugme"
               onClick={() => setParametreler({})}
             >
-              Süzgeçleri Temizle
+              Filtreleri Temizle
             </button>
           </div>
         </div>
