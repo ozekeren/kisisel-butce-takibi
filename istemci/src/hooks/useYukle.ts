@@ -1,4 +1,5 @@
 import { useEffect, useState, type DependencyList } from 'react';
+import { hataMesaji } from '../api/istemci';
 
 export interface YuklemeDurumu<T> {
   veri: T | null;
@@ -27,7 +28,7 @@ export function useYukle<T>(
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        setHata(err instanceof Error ? err.message : 'Veri yüklenemedi');
+        setHata(hataMesaji(err, 'Veri yüklenemedi'));
       })
       .finally(() => {
         if (!denetleyici.signal.aborted) {

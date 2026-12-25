@@ -65,11 +65,19 @@ export interface AylikRapor {
   butceDurumlari: ButceDurumu[];
 }
 
+export interface AylikIslemSayisi {
+  ay: string;
+  islemSayisi: number;
+}
+
 export interface YonetimOzet {
   toplamKullanici: number;
   toplamHesap: number;
   toplamIslem: number;
   varsayilanKategoriSayisi: number;
+  varsayilanGelirKategorisi: number;
+  varsayilanGiderKategorisi: number;
+  aylikIslemSayilari: AylikIslemSayisi[];
 }
 
 export class ApiHatasi extends Error {
@@ -79,6 +87,16 @@ export class ApiHatasi extends Error {
     super(mesaj);
     this.status = status;
   }
+}
+
+export function hataMesaji(err: unknown, varsayilan: string): string {
+  if (err instanceof ApiHatasi) {
+    return err.message;
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return varsayilan;
 }
 
 const API_TABAN =
@@ -110,7 +128,7 @@ export async function istekGonder<T>(
   });
 
   if (!cevap.ok) {
-    let mesaj = `İstek başarısız oldu (${cevap.status})`;
+    let mesaj = `İstek başarısız oldu. (${cevap.status})`;
     try {
       const veri: unknown = await cevap.json();
       if (
@@ -155,7 +173,7 @@ export async function girisIstegi(
   });
 
   if (!cevap.ok) {
-    let mesaj = 'Giriş yapılamadı';
+    let mesaj = 'Giriş yapılamadı.';
     try {
       const veri = (await cevap.json()) as { detail?: unknown };
       if (typeof veri.detail === 'string') {

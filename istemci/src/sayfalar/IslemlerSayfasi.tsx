@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
+  hataMesaji,
   istekGonder,
   type Hesap,
   type Islem,
@@ -14,6 +16,7 @@ const SAYFA_BOYUTU = 10;
 export function IslemlerSayfasi() {
   const { token } = useAuth();
   const [parametreler, setParametreler] = useSearchParams();
+  const [silHata, setSilHata] = useState<string | null>(null);
 
   const baslangic = parametreler.get('baslangic') ?? '';
   const bitis = parametreler.get('bitis') ?? '';
@@ -69,8 +72,13 @@ export function IslemlerSayfasi() {
 
   async function islemSil(id: number) {
     if (!window.confirm('Bu işlemi silmek istediğinize emin misiniz?')) return;
-    await istekGonder(`/islemler/${id}`, { metot: 'DELETE', token });
-    islemlerDurum.yenile();
+    setSilHata(null);
+    try {
+      await istekGonder(`/islemler/${id}`, { metot: 'DELETE', token });
+      islemlerDurum.yenile();
+    } catch (err: unknown) {
+      setSilHata(hataMesaji(err, 'İşlem silinemedi'));
+    }
   }
 
   const liste = islemlerDurum.veri ?? [];
@@ -160,6 +168,11 @@ export function IslemlerSayfasi() {
       </section>
 
       <section className="kart">
+        {silHata && (
+          <p className="hata-kutu" role="alert">
+            {silHata}
+          </p>
+        )}
         {islemlerDurum.yukleniyor && (
           <p className="bilgi-kutu">İşlemler yükleniyor...</p>
         )}
@@ -180,6 +193,7 @@ export function IslemlerSayfasi() {
                 <table className="tablo">
                   <thead>
                     <tr>
+                      <th>#</th>
                       <th>Tarih</th>
                       <th>Hesap</th>
                       <th>Kategori</th>
@@ -191,6 +205,7 @@ export function IslemlerSayfasi() {
                   <tbody>
                     {liste.map((islem) => (
                       <tr key={islem.id}>
+                        <td>#{islem.id}</td>
                         <td>{islem.tarih}</td>
                         <td>{islem.hesapAdi}</td>
                         <td>

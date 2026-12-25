@@ -14,7 +14,7 @@ interface AuthDeger {
   token: string | null;
   kullanici: Kullanici | null;
   yukleniyor: boolean;
-  girisYap: (kullaniciAdi: string, sifre: string) => Promise<void>;
+  girisYap: (kullaniciAdi: string, sifre: string) => Promise<Kullanici>;
   cikisYap: () => void;
 }
 
@@ -44,16 +44,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signal: denetleyici.signal,
     })
       .then((veri) => {
-        setKullanici(veri);
+        if (!denetleyici.signal.aborted) {
+          setKullanici(veri);
+        }
       })
       .catch((hata: unknown) => {
+        if (denetleyici.signal.aborted) return;
         if (hata instanceof DOMException && hata.name === 'AbortError') return;
         localStorage.removeItem(TOKEN_ANAHTARI);
         setToken(null);
         setKullanici(null);
       })
       .finally(() => {
-        setYukleniyor(false);
+        if (!denetleyici.signal.aborted) {
+          setYukleniyor(false);
+        }
       });
 
     return () => denetleyici.abort();
@@ -67,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(TOKEN_ANAHTARI, yeniToken);
     setToken(yeniToken);
     setKullanici(profil);
+    return profil;
   }, []);
 
   const cikisYap = useCallback(() => {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
+  hataMesaji,
   istekGonder,
   type Hesap,
   type Islem,
@@ -25,6 +26,7 @@ export function IslemFormuSayfasi() {
   const [tutarMetin, setTutarMetin] = useState('');
   const [tarih, setTarih] = useState(bugununTarihi);
   const [aciklama, setAciklama] = useState('');
+  const [detayHata, setDetayHata] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [yukleniyorDetay, setYukleniyorDetay] = useState(duzenlemeModu);
   const [kaydediliyor, setKaydediliyor] = useState(false);
@@ -39,9 +41,14 @@ export function IslemFormuSayfasi() {
   );
 
   useEffect(() => {
-    if (!duzenlemeModu || !id) return;
+    if (!duzenlemeModu || !id) {
+      setDetayHata(null);
+      setYukleniyorDetay(false);
+      return;
+    }
     const denetleyici = new AbortController();
     setYukleniyorDetay(true);
+    setDetayHata(null);
     setHata(null);
 
     istekGonder<Islem>(`/islemler/${id}`, {
@@ -49,6 +56,7 @@ export function IslemFormuSayfasi() {
       signal: denetleyici.signal,
     })
       .then((islem) => {
+        if (denetleyici.signal.aborted) return;
         setHesapId(String(islem.hesapId));
         setKategoriId(String(islem.kategoriId));
         setTutarMetin(kurusInputMetni(islem.tutarKurus));
@@ -56,8 +64,9 @@ export function IslemFormuSayfasi() {
         setAciklama(islem.aciklama);
       })
       .catch((err: unknown) => {
+        if (denetleyici.signal.aborted) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        setHata(err instanceof Error ? err.message : 'İşlem yüklenemedi');
+        setDetayHata(hataMesaji(err, 'İşlem yüklenemedi'));
       })
       .finally(() => {
         if (!denetleyici.signal.aborted) {
@@ -98,7 +107,7 @@ export function IslemFormuSayfasi() {
       }
       navigate('/islemler');
     } catch (err: unknown) {
-      setHata(err instanceof Error ? err.message : 'İşlem kaydedilemedi');
+      setHata(hataMesaji(err, 'İşlem kaydedilemedi'));
     } finally {
       setKaydediliyor(false);
     }
@@ -110,7 +119,9 @@ export function IslemFormuSayfasi() {
   return (
     <div className="sayfa-yigin">
       <div className="sayfa-baslik">
-        <h1>{duzenlemeModu ? 'İşlemi Düzenle' : 'Yeni İşlem Ekle'}</h1>
+        <h1>
+          {duzenlemeModu ? 'İşlemi Düzenle' : 'Yeni İşlem Ekle'}
+        </h1>
         <Link to="/islemler" className="ikincil-dugme dugme-link-ikincil">
           ← İşlemlere Dön
         </Link>
@@ -119,6 +130,15 @@ export function IslemFormuSayfasi() {
       <section className="kart dar-kart">
         {yukleniyorDetay || hesaplarDurum.yukleniyor || kategorilerDurum.yukleniyor ? (
           <p className="bilgi-kutu">Form verileri yükleniyor...</p>
+        ) : detayHata ? (
+          <div className="sayfa-yigin">
+            <p className="hata-kutu" role="alert">
+              {detayHata}
+            </p>
+            <Link to="/islemler" className="dugme-link">
+              İşlemlere Dön
+            </Link>
+          </div>
         ) : hesaplar.length === 0 ? (
           <div className="bos-durum">
             <p>İşlem ekleyebilmek için önce en az bir hesap oluşturmalısınız.</p>

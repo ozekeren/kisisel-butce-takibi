@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { istekGonder, type Hesap, type Kategori } from '../api/istemci';
+import { Link } from 'react-router';
+import { hataMesaji, istekGonder, type Hesap } from '../api/istemci';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 import { kurusaCevir, tlBicimle } from '../yardimcilar/para';
@@ -11,10 +12,6 @@ export function HesaplarSayfasi() {
     (signal) => istekGonder<Hesap[]>('/hesaplar', { token, signal }),
     [token],
   );
-  const kategorilerDurum = useYukle<Kategori[]>(
-    (signal) => istekGonder<Kategori[]>('/kategoriler', { token, signal }),
-    [token],
-  );
 
   // Yeni hesap formu
   const [ad, setAd] = useState('');
@@ -22,12 +19,6 @@ export function HesaplarSayfasi() {
   const [acilisMetin, setAcilisMetin] = useState('0,00');
   const [hesapHata, setHesapHata] = useState<string | null>(null);
   const [hesapKaydediliyor, setHesapKaydediliyor] = useState(false);
-
-  // Kullanıcıya özel kategori formu
-  const [katAd, setKatAd] = useState('');
-  const [katTur, setKatTur] = useState<'gelir' | 'gider'>('gider');
-  const [katHata, setKatHata] = useState<string | null>(null);
-  const [katKaydediliyor, setKatKaydediliyor] = useState(false);
 
   async function hesapEkle(e: FormEvent) {
     e.preventDefault();
@@ -49,7 +40,7 @@ export function HesaplarSayfasi() {
       setAcilisMetin('0,00');
       hesaplarDurum.yenile();
     } catch (err: unknown) {
-      setHesapHata(err instanceof Error ? err.message : 'Hesap eklenemedi');
+      setHesapHata(hataMesaji(err, 'Hesap eklenemedi'));
     } finally {
       setHesapKaydediliyor(false);
     }
@@ -63,39 +54,23 @@ export function HesaplarSayfasi() {
     ) {
       return;
     }
-    await istekGonder(`/hesaplar/${id}`, { metot: 'DELETE', token });
-    hesaplarDurum.yenile();
-  }
-
-  async function ozelKategoriEkle(e: FormEvent) {
-    e.preventDefault();
-    setKatHata(null);
-    setKatKaydediliyor(true);
     try {
-      await istekGonder('/kategoriler', {
-        metot: 'POST',
-        govde: { ad: katAd.trim(), tur: katTur },
-        token,
-      });
-      setKatAd('');
-      kategorilerDurum.yenile();
+      await istekGonder(`/hesaplar/${id}`, { metot: 'DELETE', token });
+      hesaplarDurum.yenile();
     } catch (err: unknown) {
-      setKatHata(err instanceof Error ? err.message : 'Kategori eklenemedi');
-    } finally {
-      setKatKaydediliyor(false);
+      setHesapHata(hataMesaji(err, 'Hesap silinemedi'));
     }
   }
 
   const hesaplar = hesaplarDurum.veri ?? [];
-  const kategoriler = kategorilerDurum.veri ?? [];
 
   return (
     <div className="sayfa-yigin">
       <div className="sayfa-baslik">
         <div>
-          <h1>Hesaplar &amp; Kategoriler</h1>
+          <h1>Hesaplar</h1>
           <p className="alt-metin">
-            Nakit, banka veya kredi hesaplarınızı ve kişisel kategorilerinizi
+            Nakit, banka veya kredi hesaplarınızı ve güncel bakiyelerinizi
             yönetin.
           </p>
         </div>
@@ -121,7 +96,9 @@ export function HesaplarSayfasi() {
                   <article key={h.id} className="hesap-kart">
                     <div className="hesap-ust">
                       <strong>{h.ad}</strong>
-                      <span className="rozet">{h.tur}</span>
+                      <span className="rozet">
+                        #{h.id} · {h.tur}
+                      </span>
                     </div>
                     <p className="bakiye-deger">
                       {tlBicimle(h.guncelBakiyeKurus)}
@@ -129,13 +106,18 @@ export function HesaplarSayfasi() {
                     <p className="alt-metin">
                       Açılış: {tlBicimle(h.acilisKurus)}
                     </p>
-                    <button
-                      type="button"
-                      className="tehlike-dugme"
-                      onClick={() => void hesapSil(h.id)}
-                    >
-                      Hesabı Sil
-                    </button>
+                    <div className="satir-eylemler">
+                      <Link to={`/hesaplar/${h.id}`} className="kucuk-link">
+                        Düzenle
+                      </Link>
+                      <button
+                        type="button"
+                        className="tehlike-dugme"
+                        onClick={() => void hesapSil(h.id)}
+                      >
+                        Hesabı Sil
+                      </button>
+                    </div>
                   </article>
                 ))}
               </div>
@@ -144,96 +126,52 @@ export function HesaplarSayfasi() {
         )}
       </section>
 
-      <div className="iki-sutun">
-        <section className="kart">
-          <h2>Yeni Hesap Ekle</h2>
-          {hesapHata && (
-            <p className="hata-kutu" role="alert">
-              {hesapHata}
-            </p>
-          )}
-          <form onSubmit={hesapEkle} className="form-dikey">
-            <label>
-              Hesap Adı
-              <input
-                type="text"
-                value={ad}
-                onChange={(e) => setAd(e.target.value)}
-                required
-                placeholder="ör. Ziraat Bankası"
-              />
-            </label>
-            <label>
-              Tür
-              <select
-                value={tur}
-                onChange={(e) =>
-                  setTur(e.target.value as 'nakit' | 'banka' | 'kredi')
-                }
-              >
-                <option value="banka">Banka</option>
-                <option value="nakit">Nakit</option>
-                <option value="kredi">Kredi</option>
-              </select>
-            </label>
-            <label>
-              Açılış Bakiyesi (TL, ör. 1500,00)
-              <input
-                type="text"
-                inputMode="decimal"
-                value={acilisMetin}
-                onChange={(e) => setAcilisMetin(e.target.value)}
-                required
-              />
-            </label>
-            <button type="submit" disabled={hesapKaydediliyor}>
-              {hesapKaydediliyor ? 'Ekleniyor...' : 'Hesap Ekle'}
-            </button>
-          </form>
-        </section>
-
-        <section className="kart">
-          <h2>Kişisel Kategori Ekle</h2>
-          {katHata && (
-            <p className="hata-kutu" role="alert">
-              {katHata}
-            </p>
-          )}
-          <form onSubmit={ozelKategoriEkle} className="form-dikey">
-            <label>
-              Kategori Adı
-              <input
-                type="text"
-                value={katAd}
-                onChange={(e) => setKatAd(e.target.value)}
-                required
-                placeholder="ör. Spor Salonu"
-              />
-            </label>
-            <label>
-              Tür
-              <select
-                value={katTur}
-                onChange={(e) => setKatTur(e.target.value as 'gelir' | 'gider')}
-              >
-                <option value="gider">Gider</option>
-                <option value="gelir">Gelir</option>
-              </select>
-            </label>
-            <button type="submit" disabled={katKaydediliyor}>
-              {katKaydediliyor ? 'Ekleniyor...' : 'Kategori Ekle'}
-            </button>
-          </form>
-
-          <div className="kategori-etiketler">
-            {kategoriler.map((k) => (
-              <span key={k.id} className={`tur-etiket ${k.tur}`}>
-                {k.ad} {k.varsayilan ? '(varsayılan)' : '(özel)'}
-              </span>
-            ))}
-          </div>
-        </section>
-      </div>
+      <section className="kart dar-kart">
+        <h2>Yeni Hesap Ekle</h2>
+        {hesapHata && (
+          <p className="hata-kutu" role="alert">
+            {hesapHata}
+          </p>
+        )}
+        <form onSubmit={hesapEkle} className="form-dikey">
+          <label>
+            Hesap Adı
+            <input
+              type="text"
+              value={ad}
+              onChange={(e) => setAd(e.target.value)}
+              required
+              placeholder="ör. Ziraat Bankası"
+            />
+          </label>
+          <label>
+            Tür
+            <select
+              value={tur}
+              onChange={(e) =>
+                setTur(e.target.value as 'nakit' | 'banka' | 'kredi')
+              }
+            >
+              <option value="banka">Banka</option>
+              <option value="nakit">Nakit</option>
+              <option value="kredi">Kredi</option>
+            </select>
+          </label>
+          <label>
+            Açılış Bakiyesi (TL, ör. 1500,00)
+            <input
+              type="text"
+              inputMode="decimal"
+              value={acilisMetin}
+              onChange={(e) => setAcilisMetin(e.target.value)}
+              required
+            />
+          </label>
+          <button type="submit" disabled={hesapKaydediliyor}>
+            {hesapKaydediliyor ? 'Ekleniyor...' : 'Hesap Ekle'}
+          </button>
+        </form>
+      </section>
     </div>
   );
 }

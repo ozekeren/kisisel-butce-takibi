@@ -1,14 +1,28 @@
 import { useState, type FormEvent } from 'react';
-import { istekGonder, type Butce, type Kategori } from '../api/istemci';
+import { useSearchParams } from 'react-router';
+import {
+  hataMesaji,
+  istekGonder,
+  type Butce,
+  type Kategori,
+} from '../api/istemci';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
-import { buAy, kurusaCevir, tlBicimle } from '../yardimcilar/para';
+import {
+  buAy,
+  kurusInputMetni,
+  kurusaCevir,
+  tlBicimle,
+} from '../yardimcilar/para';
 
 export function ButcelerSayfasi() {
   const { token } = useAuth();
-  const [ay, setAy] = useState(buAy);
+  const [parametreler, setParametreler] = useSearchParams();
+  const ay = parametreler.get('ay') ?? buAy();
+
   const [kategoriId, setKategoriId] = useState('');
   const [sinirMetin, setSinirMetin] = useState('');
+  const [duzenlenen, setDuzenlenen] = useState<Butce | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
 
@@ -29,6 +43,20 @@ export function ButcelerSayfasi() {
     (k) => k.tur === 'gider',
   );
 
+  function duzenlemeBaslat(butce: Butce) {
+    setDuzenlenen(butce);
+    setKategoriId(String(butce.kategoriId));
+    setSinirMetin(kurusInputMetni(butce.sinirKurus));
+    setHata(null);
+  }
+
+  function duzenlemeIptal() {
+    setDuzenlenen(null);
+    setKategoriId('');
+    setSinirMetin('');
+    setHata(null);
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setHata(null);
@@ -38,27 +66,36 @@ export function ButcelerSayfasi() {
       setHata('Geçerli bir pozitif sınır girin (ör. 1000,00).');
       return;
     }
-    if (!kategoriId) {
-      setHata('Lütfen bir gider kategorisi seçin.');
-      return;
-    }
 
     setKaydediliyor(true);
     try {
-      await istekGonder('/butceler', {
-        metot: 'POST',
-        govde: {
-          kategoriId: Number(kategoriId),
-          ay,
-          sinirKurus,
-        },
-        token,
-      });
-      setSinirMetin('');
-      setKategoriId('');
+      if (duzenlenen) {
+        await istekGonder(`/butceler/${duzenlenen.id}`, {
+          metot: 'PUT',
+          govde: { sinirKurus },
+          token,
+        });
+        duzenlemeIptal();
+      } else {
+        if (!kategoriId) {
+          setHata('Lütfen bir gider kategorisi seçin.');
+          return;
+        }
+        await istekGonder('/butceler', {
+          metot: 'POST',
+          govde: {
+            kategoriId: Number(kategoriId),
+            ay,
+            sinirKurus,
+          },
+          token,
+        });
+        setSinirMetin('');
+        setKategoriId('');
+      }
       butcelerDurum.yenile();
     } catch (err: unknown) {
-      setHata(err instanceof Error ? err.message : 'Bütçe eklenemedi');
+      setHata(hataMesaji(err, 'Bütçe kaydedilemedi'));
     } finally {
       setKaydediliyor(false);
     }
@@ -66,8 +103,16 @@ export function ButcelerSayfasi() {
 
   async function butceSil(id: number) {
     if (!window.confirm('Bu bütçe sınırını silmek istiyor musunuz?')) return;
-    await istekGonder(`/butceler/${id}`, { metot: 'DELETE', token });
-    butcelerDurum.yenile();
+    setHata(null);
+    try {
+      await istekGonder(`/butceler/${id}`, { metot: 'DELETE', token });
+      if (duzenlenen?.id === id) {
+        duzenlemeIptal();
+      }
+      butcelerDurum.yenile();
+    } catch (err: unknown) {
+      setHata(hataMesaji(err, 'Bütçe silinemedi'));
+    }
   }
 
   const liste = butcelerDurum.veri ?? [];
@@ -87,7 +132,10 @@ export function ButcelerSayfasi() {
             type="month"
             value={ay}
             onChange={(e) => {
-              if (e.target.value) setAy(e.target.value);
+              if (e.target.value) {
+                duzenlemeIptal();
+                setParametreler({ ay: e.target.value });
+              }
             }}
           />
         </label>
@@ -95,28 +143,34 @@ export function ButcelerSayfasi() {
 
       <div className="iki-sutun">
         <section className="kart">
-          <h2>Yeni Bütçe Sınırı ({ay})</h2>
+          <h2>
+            {duzenlenen
+              ? `Bütçe Sınırını Güncelle (${duzenlenen.kategoriAdi})`
+              : `Yeni Bütçe Sınırı (${ay})`}
+          </h2>
           {hata && (
             <p className="hata-kutu" role="alert">
               {hata}
             </p>
           )}
           <form onSubmit={handleSubmit} className="form-dikey">
-            <label>
-              Gider Kategorisi
-              <select
-                value={kategoriId}
-                onChange={(e) => setKategoriId(e.target.value)}
-                required
-              >
-                <option value="">Kategori seçin...</option>
-                {giderKategorileri.map((k) => (
-                  <option key={k.id} value={String(k.id)}>
-                    {k.ad}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!duzenlenen && (
+              <label>
+                Gider Kategorisi
+                <select
+                  value={kategoriId}
+                  onChange={(e) => setKategoriId(e.target.value)}
+                  required
+                >
+                  <option value="">Kategori seçin...</option>
+                  {giderKategorileri.map((k) => (
+                    <option key={k.id} value={String(k.id)}>
+                      {k.ad}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               Aylık Sınır (TL, ör. 1000,00)
               <input
@@ -128,9 +182,24 @@ export function ButcelerSayfasi() {
                 required
               />
             </label>
-            <button type="submit" disabled={kaydediliyor}>
-              {kaydediliyor ? 'Kaydediliyor...' : 'Bütçe Tanımla'}
-            </button>
+            <div className="satir-eylemler">
+              <button type="submit" disabled={kaydediliyor}>
+                {kaydediliyor
+                  ? 'Kaydediliyor...'
+                  : duzenlenen
+                    ? 'Sınırı Güncelle'
+                    : 'Bütçe Tanımla'}
+              </button>
+              {duzenlenen && (
+                <button
+                  type="button"
+                  className="ikincil-dugme"
+                  onClick={duzenlemeIptal}
+                >
+                  İptal
+                </button>
+              )}
+            </div>
           </form>
         </section>
 
@@ -155,6 +224,7 @@ export function ButcelerSayfasi() {
                   <table className="tablo">
                     <thead>
                       <tr>
+                        <th>#</th>
                         <th>Kategori</th>
                         <th className="saga-hizali">Sınır</th>
                         <th className="saga-hizali">İşlem</th>
@@ -163,18 +233,28 @@ export function ButcelerSayfasi() {
                     <tbody>
                       {liste.map((b) => (
                         <tr key={b.id}>
+                          <td>#{b.id}</td>
                           <td>{b.kategoriAdi}</td>
                           <td className="saga-hizali">
                             {tlBicimle(b.sinirKurus)}
                           </td>
                           <td className="saga-hizali">
-                            <button
-                              type="button"
-                              className="tehlike-dugme"
-                              onClick={() => void butceSil(b.id)}
-                            >
-                              Sil
-                            </button>
+                            <div className="satir-eylemler">
+                              <button
+                                type="button"
+                                className="ikincil-dugme"
+                                onClick={() => duzenlemeBaslat(b)}
+                              >
+                                Düzenle
+                              </button>
+                              <button
+                                type="button"
+                                className="tehlike-dugme"
+                                onClick={() => void butceSil(b.id)}
+                              >
+                                Sil
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
