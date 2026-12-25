@@ -130,7 +130,7 @@ def test_yonetici_varsayilan_kategori_siler_ve_kullanimdakini_silemez_409(
     # Bir kullanıcı işleminde kullanılan varsayılan kategori silinemez (409)
     hesap = client.post(
         "/hesaplar",
-        json={"ad": "Nakit", "tur": "nakit", "acilisKurus": 0},
+        json={"ad": "Nakit", "tur": "nakit", "acilisKurus": 50000},
         headers=ayse,
     ).json()
     client.post(

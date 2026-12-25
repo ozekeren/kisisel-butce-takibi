@@ -194,20 +194,29 @@ class ButceServisi:
             guncel_bakiye_kurus=hesap.acilis_kurus,
         )
 
+    def _hesap_guncel_bakiye(self, hesap: Hesap) -> int:
+        netler = self._hesap_hareket_netleri(hesap.id)
+        return hesap.acilis_kurus + netler.get(hesap.id, 0)
+
     def hesap_guncelle(self, hesap_id: int, veri: HesapGirdi) -> HesapCikti:
         hesap = self._hesap_getir(hesap_id)
+        net = self._hesap_hareket_netleri(hesap.id).get(hesap.id, 0)
+        if veri.tur == "nakit" and veri.acilis_kurus + net < 0:
+            raise HTTPException(
+                status_code=422,
+                detail="Nakit hesap bakiyesi negatife düşemez",
+            )
         hesap.ad = veri.ad.strip()
         hesap.tur = veri.tur
         hesap.acilis_kurus = veri.acilis_kurus
         self.db.commit()
         self.db.refresh(hesap)
-        netler = self._hesap_hareket_netleri(hesap.id)
         return HesapCikti(
             id=hesap.id,
             ad=hesap.ad,
             tur=hesap.tur,
             acilis_kurus=hesap.acilis_kurus,
-            guncel_bakiye_kurus=hesap.acilis_kurus + netler.get(hesap.id, 0),
+            guncel_bakiye_kurus=hesap.acilis_kurus + net,
         )
 
     def hesap_sil(self, hesap_id: int) -> None:
@@ -289,8 +298,15 @@ class ButceServisi:
         return self._islem_cikti(self._islem_getir(islem_id))
 
     def islem_ekle(self, veri: IslemGirdi) -> IslemCikti:
-        self._hesap_getir(veri.hesap_id)
-        self._kategori_erisim_getir(veri.kategori_id)
+        hesap = self._hesap_getir(veri.hesap_id)
+        kategori = self._kategori_erisim_getir(veri.kategori_id)
+
+        if hesap.tur == "nakit" and kategori.tur == "gider":
+            if self._hesap_guncel_bakiye(hesap) - veri.tutar_kurus < 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Nakit hesap bakiyesi negatife düşemez",
+                )
 
         islem = Islem(
             kullanici_id=self.kullanici_id,
@@ -306,8 +322,43 @@ class ButceServisi:
 
     def islem_guncelle(self, islem_id: int, veri: IslemGirdi) -> IslemCikti:
         islem = self._islem_getir(islem_id)
-        self._hesap_getir(veri.hesap_id)
-        self._kategori_erisim_getir(veri.kategori_id)
+        eski_hesap = islem.hesap
+        yeni_hesap = self._hesap_getir(veri.hesap_id)
+        yeni_kategori = self._kategori_erisim_getir(veri.kategori_id)
+
+        eski_etki = (
+            islem.tutar_kurus if islem.kategori.tur == "gelir" else -islem.tutar_kurus
+        )
+        yeni_etki = (
+            veri.tutar_kurus if yeni_kategori.tur == "gelir" else -veri.tutar_kurus
+        )
+
+        if yeni_hesap.id == eski_hesap.id:
+            if (
+                yeni_hesap.tur == "nakit"
+                and self._hesap_guncel_bakiye(yeni_hesap) - eski_etki + yeni_etki < 0
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Nakit hesap bakiyesi negatife düşemez",
+                )
+        else:
+            if (
+                eski_hesap.tur == "nakit"
+                and self._hesap_guncel_bakiye(eski_hesap) - eski_etki < 0
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Nakit hesap bakiyesi negatife düşemez",
+                )
+            if (
+                yeni_hesap.tur == "nakit"
+                and self._hesap_guncel_bakiye(yeni_hesap) + yeni_etki < 0
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Nakit hesap bakiyesi negatife düşemez",
+                )
 
         islem.hesap_id = veri.hesap_id
         islem.kategori_id = veri.kategori_id
@@ -319,6 +370,12 @@ class ButceServisi:
 
     def islem_sil(self, islem_id: int) -> None:
         islem = self._islem_getir(islem_id)
+        if islem.hesap.tur == "nakit" and islem.kategori.tur == "gelir":
+            if self._hesap_guncel_bakiye(islem.hesap) - islem.tutar_kurus < 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Bu gelir silinirse nakit hesap bakiyesi negatife düşer",
+                )
         self.db.delete(islem)
         self.db.commit()
 

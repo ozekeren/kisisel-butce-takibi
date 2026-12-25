@@ -77,7 +77,7 @@ def test_islem_filtreleme_ve_sayfalama(client: TestClient, hazir_veriler):
     ).json()
     h2 = client.post(
         "/hesaplar",
-        json={"ad": "Nakit", "tur": "nakit", "acilisKurus": 0},
+        json={"ad": "Nakit", "tur": "nakit", "acilisKurus": 50000},
         headers=ayse,
     ).json()
 
@@ -129,7 +129,7 @@ def test_hesap_silinince_islemler_de_silinir(client: TestClient, hazir_veriler):
     ayse = hazir_veriler["ayse_baslik"]
     hesap = client.post(
         "/hesaplar",
-        json={"ad": "Geçici", "tur": "nakit", "acilisKurus": 0},
+        json={"ad": "Geçici", "tur": "nakit", "acilisKurus": 20000},
         headers=ayse,
     ).json()
     client.post(
@@ -146,3 +146,103 @@ def test_hesap_silinince_islemler_de_silinir(client: TestClient, hazir_veriler):
 
     assert client.delete(f"/hesaplar/{hesap['id']}", headers=ayse).status_code == 204
     assert client.get("/islemler", headers=ayse).json() == []
+
+
+def test_nakit_hesap_negatife_dusemez_422(client: TestClient, hazir_veriler):
+    ayse = hazir_veriler["ayse_baslik"]
+    nakit = client.post(
+        "/hesaplar",
+        json={"ad": "Cüzdan", "tur": "nakit", "acilisKurus": 50000},
+        headers=ayse,
+    ).json()
+    kredi = client.post(
+        "/hesaplar",
+        json={"ad": "Kredi Kartı", "tur": "kredi", "acilisKurus": 0},
+        headers=ayse,
+    ).json()
+
+    # Nakit bakiyeyi aşan gider engellenir (422)
+    fazla_gider = client.post(
+        "/islemler",
+        json={
+            "hesapId": nakit["id"],
+            "kategoriId": hazir_veriler["market_id"],
+            "tutarKurus": 60000,
+            "tarih": "2026-11-05",
+            "aciklama": "Yetersiz nakit",
+        },
+        headers=ayse,
+    )
+    assert fazla_gider.status_code == 422
+
+    # Kredi hesabında negatif bakiye serbesttir (201)
+    kredi_gider = client.post(
+        "/islemler",
+        json={
+            "hesapId": kredi["id"],
+            "kategoriId": hazir_veriler["market_id"],
+            "tutarKurus": 60000,
+            "tarih": "2026-11-05",
+            "aciklama": "Kart harcaması",
+        },
+        headers=ayse,
+    )
+    assert kredi_gider.status_code == 201
+
+    # Nakit hesaba gelir ekle (+300 TL -> 800 TL), sonra harcama (-700 TL -> 100 TL)
+    gelir = client.post(
+        "/islemler",
+        json={
+            "hesapId": nakit["id"],
+            "kategoriId": hazir_veriler["burs_id"],
+            "tutarKurus": 30000,
+            "tarih": "2026-11-06",
+            "aciklama": "Nakit giriş",
+        },
+        headers=ayse,
+    )
+    assert gelir.status_code == 201
+    gelir_id = gelir.json()["id"]
+
+    gider = client.post(
+        "/islemler",
+        json={
+            "hesapId": nakit["id"],
+            "kategoriId": hazir_veriler["market_id"],
+            "tutarKurus": 70000,
+            "tarih": "2026-11-07",
+            "aciklama": "Market",
+        },
+        headers=ayse,
+    )
+    assert gider.status_code == 201
+    gider_id = gider.json()["id"]
+
+    # Gideri 900 TL'ye çıkarmak bakiyeyi -100 TL yapacağından 422 döner
+    assert (
+        client.put(
+            f"/islemler/{gider_id}",
+            json={
+                "hesapId": nakit["id"],
+                "kategoriId": hazir_veriler["market_id"],
+                "tutarKurus": 90000,
+                "tarih": "2026-11-07",
+                "aciklama": "Fazla güncelleme",
+            },
+            headers=ayse,
+        ).status_code
+        == 422
+    )
+
+    # 300 TL geliri silmek bakiyeyi -200 TL yapacağından 422 döner
+    assert client.delete(f"/islemler/{gelir_id}", headers=ayse).status_code == 422
+
+    # Açılış bakiyesini 0'a düşürmek bakiyeyi -400 TL yapacağından 422 döner
+    assert (
+        client.put(
+            f"/hesaplar/{nakit['id']}",
+            json={"ad": "Cüzdan", "tur": "nakit", "acilisKurus": 0},
+            headers=ayse,
+        ).status_code
+        == 422
+    )
