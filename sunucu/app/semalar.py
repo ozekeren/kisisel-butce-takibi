@@ -175,8 +175,16 @@ class AylikRaporCikti(TabanModel):
 # --- Yönetim ---
 
 
+class AylikIslemSayisiCikti(TabanModel):
+    ay: str
+    islem_sayisi: int
+
+
 class YonetimOzetCikti(TabanModel):
     toplam_kullanici: int
     toplam_hesap: int
     toplam_islem: int
     varsayilan_kategori_sayisi: int
+    varsayilan_gelir_kategorisi: int
+    varsayilan_gider_kategorisi: int
+    aylik_islem_sayilari: list[AylikIslemSayisiCikti]

@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.guvenlik import mevcut_kullanici
+from app.guvenlik import kullanici_gerekli
 from app.modeller import Butce, Hesap, Islem, Kategori, Kullanici
 from app.semalar import (
     AylikRaporCikti,
@@ -492,6 +492,6 @@ class ButceServisi:
 
 def butce_servisi(
     db: Session = Depends(get_db),
-    kullanici: Kullanici = Depends(mevcut_kullanici),
+    kullanici: Kullanici = Depends(kullanici_gerekli),
 ) -> ButceServisi:
     return ButceServisi(db=db, kullanici_id=kullanici.id)

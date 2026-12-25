@@ -61,6 +61,18 @@ def mevcut_kullanici(
     return kullanici
 
 
+def kullanici_gerekli(
+    kullanici: Kullanici = Depends(mevcut_kullanici),
+) -> Kullanici:
+    """Yalnızca standart kullanıcı rolüne izin verir; yöneticiye 403 döner."""
+    if kullanici.rol != "kullanici":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem yalnızca kullanıcı hesapları içindir",
+        )
+    return kullanici
+
+
 def yonetici_gerekli(
     kullanici: Kullanici = Depends(mevcut_kullanici),
 ) -> Kullanici:
