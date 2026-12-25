@@ -12,7 +12,12 @@ export function GirisSayfasi() {
   const [gonderiliyor, setGonderiliyor] = useState(false);
 
   if (kullanici) {
-    return <Navigate to="/" replace />;
+    return (
+      <Navigate
+        to={kullanici.rol === 'yonetici' ? '/yonetim' : '/'}
+        replace
+      />
+    );
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -20,8 +25,8 @@ export function GirisSayfasi() {
     setHata(null);
     setGonderiliyor(true);
     try {
-      await girisYap(kullaniciAdi.trim(), sifre);
-      navigate('/', { replace: true });
+      const profil = await girisYap(kullaniciAdi.trim(), sifre);
+      navigate(profil.rol === 'yonetici' ? '/yonetim' : '/', { replace: true });
     } catch (err: unknown) {
       setHata(err instanceof Error ? err.message : 'Giriş başarısız');
     } finally {

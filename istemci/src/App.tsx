@@ -1,15 +1,36 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { KorunanRota } from './bilesenler/KorunanRota';
 import { Yerlesim } from './bilesenler/Yerlesim';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ButcelerSayfasi } from './sayfalar/ButcelerSayfasi';
 import { GirisSayfasi } from './sayfalar/GirisSayfasi';
+import { HesapDetaySayfasi } from './sayfalar/HesapDetaySayfasi';
 import { HesaplarSayfasi } from './sayfalar/HesaplarSayfasi';
 import { IslemFormuSayfasi } from './sayfalar/IslemFormuSayfasi';
 import { IslemlerSayfasi } from './sayfalar/IslemlerSayfasi';
+import { KategorilerSayfasi } from './sayfalar/KategorilerSayfasi';
 import { KayitSayfasi } from './sayfalar/KayitSayfasi';
 import { OzetSayfasi } from './sayfalar/OzetSayfasi';
+import { YonetimKategorilerSayfasi } from './sayfalar/YonetimKategorilerSayfasi';
 import { YonetimPaneli } from './sayfalar/YonetimPaneli';
+
+function AnaSayfaYonlendirici() {
+  const { kullanici } = useAuth();
+  if (kullanici?.rol === 'yonetici') {
+    return <Navigate to="/yonetim" replace />;
+  }
+  return <OzetSayfasi />;
+}
+
+function BilinmeyenRota() {
+  const { kullanici } = useAuth();
+  return (
+    <Navigate
+      to={kullanici?.rol === 'yonetici' ? '/yonetim' : '/'}
+      replace
+    />
+  );
+}
 
 export function App() {
   return (
@@ -26,12 +47,65 @@ export function App() {
               </KorunanRota>
             }
           >
-            <Route path="/" element={<OzetSayfasi />} />
-            <Route path="/islemler" element={<IslemlerSayfasi />} />
-            <Route path="/islemler/yeni" element={<IslemFormuSayfasi />} />
-            <Route path="/islemler/:id" element={<IslemFormuSayfasi />} />
-            <Route path="/hesaplar" element={<HesaplarSayfasi />} />
-            <Route path="/butceler" element={<ButcelerSayfasi />} />
+            <Route path="/" element={<AnaSayfaYonlendirici />} />
+
+            <Route
+              path="/islemler"
+              element={
+                <KorunanRota rol="kullanici">
+                  <IslemlerSayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/islemler/yeni"
+              element={
+                <KorunanRota rol="kullanici">
+                  <IslemFormuSayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/islemler/:id"
+              element={
+                <KorunanRota rol="kullanici">
+                  <IslemFormuSayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/hesaplar"
+              element={
+                <KorunanRota rol="kullanici">
+                  <HesaplarSayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/hesaplar/:id"
+              element={
+                <KorunanRota rol="kullanici">
+                  <HesapDetaySayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/kategoriler"
+              element={
+                <KorunanRota rol="kullanici">
+                  <KategorilerSayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/butceler"
+              element={
+                <KorunanRota rol="kullanici">
+                  <ButcelerSayfasi />
+                </KorunanRota>
+              }
+            />
+
             <Route
               path="/yonetim"
               element={
@@ -40,9 +114,17 @@ export function App() {
                 </KorunanRota>
               }
             />
+            <Route
+              path="/yonetim/kategoriler"
+              element={
+                <KorunanRota rol="yonetici">
+                  <YonetimKategorilerSayfasi />
+                </KorunanRota>
+              }
+            />
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<BilinmeyenRota />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

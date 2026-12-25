@@ -373,6 +373,145 @@ button:disabled {
   gap: 0.45rem;
 }
 
+.kategori-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kategori-satir {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.25rem;
+  border-bottom: 1px solid var(--sinir);
+}
+
+.kategori-satir:last-child {
+  border-bottom: none;
+}
+
+.alt-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--sinir);
+  padding-bottom: 0.6rem;
+}
+
+.alt-menu a {
+  padding: 0.45rem 0.85rem;
+  border-radius: 6px;
+  color: var(--alt-metin);
+  font-weight: 500;
+}
+
+.alt-menu a.active {
+  background: #eff6ff;
+  color: var(--birincil);
+}
+
+/* Yönetici paneli grafik, dağılım ve filtreler (düz CSS) */
+.grafik-izgara {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.75rem;
+  align-items: end;
+  padding-top: 0.5rem;
+}
+
+.grafik-sutun {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.grafik-deger {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--metin);
+}
+
+.grafik-bar-alani {
+  width: 100%;
+  max-width: 44px;
+  height: 150px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.grafik-bar {
+  width: 100%;
+  background: var(--birincil);
+  border-radius: 8px 8px 0 0;
+  transition: height 0.25s ease;
+}
+
+.grafik-etiket {
+  font-size: 0.8rem;
+  color: var(--alt-metin);
+  white-space: nowrap;
+}
+
+.dagilim-cubuk {
+  display: flex;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.dagilim-gelir {
+  background: var(--gelir);
+  height: 100%;
+}
+
+.dagilim-gider {
+  background: var(--gider);
+  height: 100%;
+}
+
+.dagilim-ozet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dagilim-satir {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.92rem;
+}
+
+.hizli-erisim {
+  margin-top: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.yonetim-filtre {
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 600px) {
+  .yonetim-filtre {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Bütçe doluluk çubuğu (Z7 — düz CSS) */
 .butce-liste {
   display: flex;
