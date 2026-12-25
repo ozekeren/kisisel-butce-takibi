@@ -60,7 +60,7 @@ npm run dev
 ## Testler ve Derleme Doğrulaması
 
 ```powershell
-# Arka uç testleri (19 test: auth, rol, 2 kullanıcılı sahiplik 404, bakiye, rapor, bütçe)
+# Arka uç testleri (21 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye, rapor, bütçe, kategori silme 409)
 cd sunucu
 .\venv\Scripts\Activate.ps1
 pytest -v
@@ -96,8 +96,23 @@ npm run build
 | `GET/POST` | `/butceler` | Kullanıcı | Aylık bütçe listele / ekle (`409` çift bütçe) |
 | `GET/PUT/DELETE` | `/butceler/{butce_id}` | Sahibi | Bütçe detay/güncelle/sil (`404` başkası) |
 | `GET` | `/raporlar/aylik?ay=YYYY-AA` | Kullanıcı | Aylık gelir/gider/net, kategori dağılımı ve bütçe doluluğu |
-| `GET/POST/PUT` | `/yonetim/kategoriler` | Yönetici | Varsayılan kategori yönetimi (`403` normal kullanıcı) |
-| `GET` | `/yonetim/ozet` | Yönetici | Anonim sistem özeti (kişisel veri dönmez) |
+| `GET/POST/PUT/DELETE` | `/yonetim/kategoriler` | Yönetici | Varsayılan kategori yönetimi (`403` normal kullanıcı; kullanımdaki kategori silinemez `409`) |
+| `GET` | `/yonetim/ozet` | Yönetici | Anonim sistem özeti, son 6 aylık işlem adetleri ve varsayılan kategori dağılımı (kişisel veri dönmez) |
+
+*(Not: Rol ayrımı çift yönlüdür — yönetici hesabı kişisel kullanıcı uç noktalarına erişmeye çalışırsa `403`, normal kullanıcı yönetim uç noktalarına erişmeye çalışırsa `403` döner.)*
+
+## Ön Yüz Rotaları
+
+| Rota | Sayfa | Erişim |
+| :--- | :--- | :--- |
+| `/giris`, `/kayit` | Giriş ve Kayıt | Herkese açık |
+| `/` | Aylık Özet (`OzetSayfasi`; yönetici doğrudan `/yonetim`’e yönlenir) | Kullanıcı |
+| `/islemler`, `/islemler/yeni`, `/islemler/:id` | İşlem Listesi ve Formu | Kullanıcı |
+| `/hesaplar`, `/hesaplar/:id` | Hesaplar ve Hesap Düzenleme | Kullanıcı |
+| `/kategoriler` | Varsayılan ve Kişisel Kategoriler | Kullanıcı |
+| `/butceler` | Aylık Bütçeler (`?ay=YYYY-AA`) | Kullanıcı |
+| `/yonetim` | Yönetim Genel Bakış (istatistik kartları, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
+| `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, düzenle, sil, ara, tür filtresi) | Yönetici |
 
 ## Ek Puan Özelliği (E3: SQL ile Toplama ve Bileşik Kısıt)
 
