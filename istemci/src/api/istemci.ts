@@ -12,6 +12,7 @@ export interface Hesap {
   tur: 'nakit' | 'banka' | 'kredi';
   acilisKurus: number;
   guncelBakiyeKurus: number;
+  islemSayisi: number;
 }
 
 export interface Kategori {
@@ -19,6 +20,7 @@ export interface Kategori {
   ad: string;
   tur: 'gelir' | 'gider';
   varsayilan: boolean;
+  kullanimSayisi: number;
 }
 
 export interface Islem {

@@ -222,6 +222,29 @@ a:hover {
   align-items: start;
 }
 
+.ozet-alt-izgara {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .ozet-alt-izgara {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tablo-kompakt th,
+.tablo-kompakt td {
+  padding: 0.55rem 0.5rem;
+  font-size: 0.88rem;
+}
+
+.tek-satir {
+  white-space: nowrap;
+}
+
 .hesap-izgara {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -282,6 +305,13 @@ input:focus,
 select:focus {
   outline: 2px solid #93c5fd;
   border-color: var(--birincil);
+}
+
+input:disabled,
+select:disabled {
+  background: #f1f5f9;
+  color: var(--alt-metin);
+  cursor: not-allowed;
 }
 
 button,

@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { hataMesaji, istekGonder, type Kategori } from '../api/istemci';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 
 export function KategorilerSayfasi() {
   const { token } = useAuth();
+  const adInputRef = useRef<HTMLInputElement | null>(null);
 
   const kategorilerDurum = useYukle<Kategori[]>(
     (signal) => istekGonder<Kategori[]>('/kategoriler', { token, signal }),
@@ -13,25 +14,86 @@ export function KategorilerSayfasi() {
 
   const [ad, setAd] = useState('');
   const [tur, setTur] = useState<'gelir' | 'gider'>('gider');
+  const [duzenlenen, setDuzenlenen] = useState<Kategori | null>(null);
   const [hata, setHata] = useState<string | null>(null);
+  const [listeHata, setListeHata] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
+
+  const turKilitli = (duzenlenen?.kullanimSayisi ?? 0) > 0;
+
+  function duzenlemeBaslat(kategori: Kategori) {
+    setDuzenlenen(kategori);
+    setAd(kategori.ad);
+    setTur(kategori.tur);
+    setHata(null);
+    setListeHata(null);
+    adInputRef.current?.focus();
+  }
+
+  function duzenlemeIptal() {
+    setDuzenlenen(null);
+    setAd('');
+    setTur('gider');
+    setHata(null);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setHata(null);
+    setListeHata(null);
+
+    const temizAd = ad.trim();
+    if (!temizAd) {
+      setHata('Kategori adı boş olamaz.');
+      return;
+    }
+
+    const gonderilecekTur = turKilitli && duzenlenen ? duzenlenen.tur : tur;
     setKaydediliyor(true);
     try {
-      await istekGonder('/kategoriler', {
-        metot: 'POST',
-        govde: { ad: ad.trim(), tur },
-        token,
-      });
-      setAd('');
+      if (duzenlenen) {
+        await istekGonder(`/kategoriler/${duzenlenen.id}`, {
+          metot: 'PUT',
+          govde: { ad: temizAd, tur: gonderilecekTur },
+          token,
+        });
+        duzenlemeIptal();
+      } else {
+        await istekGonder('/kategoriler', {
+          metot: 'POST',
+          govde: { ad: temizAd, tur },
+          token,
+        });
+        setAd('');
+      }
       kategorilerDurum.yenile();
     } catch (err: unknown) {
-      setHata(hataMesaji(err, 'Kategori eklenemedi'));
+      setHata(hataMesaji(err, 'Kategori kaydedilemedi'));
     } finally {
       setKaydediliyor(false);
+    }
+  }
+
+  async function kategoriSil(kategori: Kategori) {
+    if (
+      !window.confirm(
+        `"${kategori.ad}" kişisel kategorisini silmek istediğinize emin misiniz?`,
+      )
+    ) {
+      return;
+    }
+    setListeHata(null);
+    try {
+      await istekGonder(`/kategoriler/${kategori.id}`, {
+        metot: 'DELETE',
+        token,
+      });
+      if (duzenlenen?.id === kategori.id) {
+        duzenlemeIptal();
+      }
+      kategorilerDurum.yenile();
+    } catch (err: unknown) {
+      setListeHata(hataMesaji(err, 'Kategori silinemedi'));
     }
   }
 
@@ -45,14 +107,16 @@ export function KategorilerSayfasi() {
         <div>
           <h1>Kategoriler</h1>
           <p className="alt-metin">
-            Sistemin varsayılan kategorilerini görüntüleyin ve yeni kişisel
-            kategoriler ekleyin.
+            Sistem varsayılan kategorilerini görüntüleyin ve kişisel
+            kategorilerinizi yönetin.
           </p>
         </div>
       </div>
 
       <section className="kart dar-kart">
-        <h2>Kişisel Kategori Ekle</h2>
+        <h2>
+          {duzenlenen ? 'Kişisel Kategoriyi Düzenle' : 'Kişisel Kategori Ekle'}
+        </h2>
         {hata && (
           <p className="hata-kutu" role="alert">
             {hata}
@@ -62,6 +126,7 @@ export function KategorilerSayfasi() {
           <label>
             Kategori Adı
             <input
+              ref={adInputRef}
               type="text"
               value={ad}
               onChange={(e) => setAd(e.target.value)}
@@ -74,14 +139,36 @@ export function KategorilerSayfasi() {
             <select
               value={tur}
               onChange={(e) => setTur(e.target.value as 'gelir' | 'gider')}
+              disabled={turKilitli}
             >
               <option value="gider">Gider</option>
               <option value="gelir">Gelir</option>
             </select>
+            {turKilitli && (
+              <span className="alt-metin">
+                Bu kategori işlem veya bütçede kullanıldığı için türü
+                değiştirilemez.
+              </span>
+            )}
           </label>
-          <button type="submit" disabled={kaydediliyor}>
-            {kaydediliyor ? 'Ekleniyor...' : 'Kategori Ekle'}
-          </button>
+          <div className="satir-eylemler">
+            <button type="submit" disabled={kaydediliyor}>
+              {kaydediliyor
+                ? 'Kaydediliyor...'
+                : duzenlenen
+                  ? 'Değişiklikleri Kaydet'
+                  : 'Kategori Ekle'}
+            </button>
+            {duzenlenen && (
+              <button
+                type="button"
+                className="ikincil-dugme"
+                onClick={duzenlemeIptal}
+              >
+                İptal
+              </button>
+            )}
+          </div>
         </form>
       </section>
 
@@ -116,6 +203,11 @@ export function KategorilerSayfasi() {
 
           <section className="kart">
             <h2>Kişisel Kategoriler</h2>
+            {listeHata && (
+              <p className="hata-kutu" role="alert">
+                {listeHata}
+              </p>
+            )}
             {kisiseller.length === 0 ? (
               <p className="bos-durum">
                 Henüz kişisel kategori eklemediniz. Yukarıdaki formdan yeni
@@ -125,10 +217,28 @@ export function KategorilerSayfasi() {
               <ul className="kategori-liste">
                 {kisiseller.map((k) => (
                   <li key={k.id} className="kategori-satir">
-                    <span>{k.ad}</span>
-                    <span className={`tur-etiket ${k.tur}`}>
-                      {k.tur === 'gelir' ? 'Gelir' : 'Gider'}
-                    </span>
+                    <div className="satir-eylemler">
+                      <span>{k.ad}</span>
+                      <span className={`tur-etiket ${k.tur}`}>
+                        {k.tur === 'gelir' ? 'Gelir' : 'Gider'}
+                      </span>
+                    </div>
+                    <div className="satir-eylemler">
+                      <button
+                        type="button"
+                        className="ikincil-dugme"
+                        onClick={() => duzenlemeBaslat(k)}
+                      >
+                        Düzenle
+                      </button>
+                      <button
+                        type="button"
+                        className="tehlike-dugme"
+                        onClick={() => void kategoriSil(k)}
+                      >
+                        Sil
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

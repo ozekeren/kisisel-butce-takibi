@@ -17,7 +17,7 @@ export function YonetimKategorilerSayfasi() {
 
   const [ad, setAd] = useState('');
   const [tur, setTur] = useState<'gelir' | 'gider'>('gider');
-  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
+  const [duzenlenen, setDuzenlenen] = useState<Kategori | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [listeHata, setListeHata] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
@@ -27,6 +27,8 @@ export function YonetimKategorilerSayfasi() {
   const [turFiltre, setTurFiltre] = useState<'tumu' | 'gelir' | 'gider'>(
     'tumu',
   );
+
+  const turKilitli = (duzenlenen?.kullanimSayisi ?? 0) > 0;
 
   useEffect(() => {
     if (searchParams.get('yeni') === '1') {
@@ -38,11 +40,19 @@ export function YonetimKategorilerSayfasi() {
     e.preventDefault();
     setHata(null);
     setListeHata(null);
+
+    const temizAd = ad.trim();
+    if (!temizAd) {
+      setHata('Kategori adı boş olamaz.');
+      return;
+    }
+
+    const gonderilecekTur = turKilitli && duzenlenen ? duzenlenen.tur : tur;
     setKaydediliyor(true);
     try {
-      const govde = { ad: ad.trim(), tur };
-      if (duzenlenenId !== null) {
-        await istekGonder(`/yonetim/kategoriler/${duzenlenenId}`, {
+      const govde = { ad: temizAd, tur: gonderilecekTur };
+      if (duzenlenen) {
+        await istekGonder(`/yonetim/kategoriler/${duzenlenen.id}`, {
           metot: 'PUT',
           govde,
           token,
@@ -55,7 +65,7 @@ export function YonetimKategorilerSayfasi() {
         });
       }
       setAd('');
-      setDuzenlenenId(null);
+      setDuzenlenen(null);
       kategorilerDurum.yenile();
     } catch (err: unknown) {
       setHata(hataMesaji(err, 'İşlem başarısız'));
@@ -78,8 +88,8 @@ export function YonetimKategorilerSayfasi() {
         metot: 'DELETE',
         token,
       });
-      if (duzenlenenId === kategori.id) {
-        setDuzenlenenId(null);
+      if (duzenlenen?.id === kategori.id) {
+        setDuzenlenen(null);
         setAd('');
       }
       kategorilerDurum.yenile();
@@ -112,7 +122,7 @@ export function YonetimKategorilerSayfasi() {
       <div className="iki-sutun">
         <section className="kart">
           <h2>
-            {duzenlenenId !== null
+            {duzenlenen
               ? 'Varsayılan Kategoriyi Düzenle'
               : 'Yeni Varsayılan Kategori'}
           </h2>
@@ -138,25 +148,32 @@ export function YonetimKategorilerSayfasi() {
               <select
                 value={tur}
                 onChange={(e) => setTur(e.target.value as 'gelir' | 'gider')}
+                disabled={turKilitli}
               >
                 <option value="gider">Gider</option>
                 <option value="gelir">Gelir</option>
               </select>
+              {turKilitli && (
+                <span className="alt-metin">
+                  Bu kategori işlem veya bütçede kullanıldığı için türü
+                  değiştirilemez.
+                </span>
+              )}
             </label>
             <div className="satir-eylemler">
               <button type="submit" disabled={kaydediliyor}>
                 {kaydediliyor
                   ? 'Kaydediliyor...'
-                  : duzenlenenId !== null
+                  : duzenlenen
                     ? 'Güncelle'
                     : 'Ekle'}
               </button>
-              {duzenlenenId !== null && (
+              {duzenlenen && (
                 <button
                   type="button"
                   className="ikincil-dugme"
                   onClick={() => {
-                    setDuzenlenenId(null);
+                    setDuzenlenen(null);
                     setAd('');
                     setHata(null);
                   }}
@@ -242,7 +259,7 @@ export function YonetimKategorilerSayfasi() {
                                 type="button"
                                 className="ikincil-dugme"
                                 onClick={() => {
-                                  setDuzenlenenId(k.id);
+                                  setDuzenlenen(k);
                                   setAd(k.ad);
                                   setTur(k.tur);
                                   setHata(null);

@@ -83,7 +83,7 @@ export function IslemFormuSayfasi() {
 
     const tutarKurus = kurusaCevir(tutarMetin);
     if (tutarKurus === null) {
-      setHata('Geçerli bir pozitif tutar girin (ör. 1200,50). Binlik ayracı kullanmayın.');
+      setHata('Geçerli bir pozitif tutar girin (ör. 1200,50).');
       return;
     }
     if (!hesapId || !kategoriId) {
@@ -107,7 +107,7 @@ export function IslemFormuSayfasi() {
       }
       navigate('/islemler');
     } catch (err: unknown) {
-      setHata(hataMesaji(err, 'İşlem kaydedilemedi'));
+      setHata(hataMesaji(err, 'İşlem kaydedilemedi.'));
     } finally {
       setKaydediliyor(false);
     }

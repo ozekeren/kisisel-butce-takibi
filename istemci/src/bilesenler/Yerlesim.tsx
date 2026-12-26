@@ -36,9 +36,7 @@ export function Yerlesim() {
             )}
           </nav>
           <div className="kullanici-alani">
-            <span className="rozet">
-              {kullanici?.kullaniciAdi} ({kullanici?.rol})
-            </span>
+            <span className="rozet">{kullanici?.kullaniciAdi}</span>
             <button type="button" className="ikincil-dugme" onClick={cikisYap}>
               Çıkış
             </button>

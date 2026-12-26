@@ -53,12 +53,18 @@ export function HesapDetaySayfasi() {
     return () => denetleyici.abort();
   }, [id, token]);
 
+  const alanlarKilitli = (hesap?.islemSayisi ?? 0) > 0;
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
     setFormHata(null);
 
-    const acilisKurus = kurusaCevir(acilisMetin, true);
+    const gonderilecekTur = alanlarKilitli && hesap ? hesap.tur : tur;
+    const acilisKurus =
+      alanlarKilitli && hesap
+        ? hesap.acilisKurus
+        : kurusaCevir(acilisMetin, true);
     if (acilisKurus === null) {
       setFormHata('Geçerli bir açılış bakiyesi girin (ör. 1500,00 veya 0).');
       return;
@@ -68,7 +74,7 @@ export function HesapDetaySayfasi() {
     try {
       await istekGonder(`/hesaplar/${id}`, {
         metot: 'PUT',
-        govde: { ad: ad.trim(), tur, acilisKurus },
+        govde: { ad: ad.trim(), tur: gonderilecekTur, acilisKurus },
         token,
       });
       navigate('/hesaplar');
@@ -150,6 +156,7 @@ export function HesapDetaySayfasi() {
                 onChange={(e) =>
                   setTur(e.target.value as 'nakit' | 'banka' | 'kredi')
                 }
+                disabled={alanlarKilitli}
               >
                 <option value="banka">Banka</option>
                 <option value="nakit">Nakit</option>
@@ -164,8 +171,15 @@ export function HesapDetaySayfasi() {
                 inputMode="decimal"
                 value={acilisMetin}
                 onChange={(e) => setAcilisMetin(e.target.value)}
+                disabled={alanlarKilitli}
                 required
               />
+              {alanlarKilitli && (
+                <span className="alt-metin">
+                  Bu hesapta işlem geçmişi bulunduğu için hesap türü ve açılış
+                  bakiyesi değiştirilemez.
+                </span>
+              )}
             </label>
 
             <div className="satir-eylemler">
