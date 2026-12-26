@@ -160,6 +160,66 @@ export async function istekGonder<T>(
   return (await cevap.json()) as T;
 }
 
+export interface SayfaliYanit<T> {
+  veri: T;
+  toplamKayit: number;
+  mevcutSayfa: number;
+  toplamSayfa: number;
+}
+
+export async function istekGonderSayfali<T>(
+  yol: string,
+  secenekler: {
+    token?: string | null;
+    signal?: AbortSignal;
+  } = {},
+): Promise<SayfaliYanit<T>> {
+  const { token, signal } = secenekler;
+  const basliklar: Record<string, string> = {};
+  if (token) {
+    basliklar.Authorization = `Bearer ${token}`;
+  }
+
+  const cevap = await fetch(`${API_TABAN}${yol}`, {
+    method: 'GET',
+    headers: basliklar,
+    signal,
+  });
+
+  if (!cevap.ok) {
+    let mesaj = `İstek başarısız oldu (${cevap.status})`;
+    try {
+      const veri: unknown = await cevap.json();
+      if (typeof veri === 'object' && veri !== null && 'detail' in veri) {
+        const detail = (veri as { detail: unknown }).detail;
+        if (typeof detail === 'string') {
+          mesaj = detail;
+        } else if (Array.isArray(detail) && detail.length > 0) {
+          const ilk = detail[0] as { msg?: unknown };
+          if (typeof ilk?.msg === 'string') {
+            mesaj = ilk.msg;
+          }
+        }
+      }
+    } catch {
+      // JSON gövdesi yoksa varsayılan mesaj kalır
+    }
+    throw new ApiHatasi(cevap.status, mesaj);
+  }
+
+  const veri = (await cevap.json()) as T;
+  const toplamKayit = Number(cevap.headers.get('X-Toplam-Kayit') ?? '0') || 0;
+  const mevcutSayfa = Math.max(
+    1,
+    Number(cevap.headers.get('X-Mevcut-Sayfa') ?? '1') || 1,
+  );
+  const toplamSayfa = Math.max(
+    1,
+    Number(cevap.headers.get('X-Toplam-Sayfa') ?? '1') || 1,
+  );
+  return { veri, toplamKayit, mevcutSayfa, toplamSayfa };
+}
+
 export async function girisIstegi(
   kullaniciAdi: string,
   sifre: string,

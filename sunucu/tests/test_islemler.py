@@ -326,3 +326,69 @@ def test_islem_gecmisi_olan_hesabin_tur_ve_acilis_bakiyesi_degistirilemez_409(
     assert son_guncelleme.json()["tur"] == "banka"
     assert son_guncelleme.json()["acilisKurus"] == 600000
     assert son_guncelleme.json()["islemSayisi"] == 0
+
+
+def test_islem_sayfalama_basliklari_ve_sinir_duzeltme(
+    client: TestClient, hazir_veriler
+):
+    ayse = hazir_veriler["ayse_baslik"]
+    hesap = client.post(
+        "/hesaplar",
+        json={"ad": "Banka", "tur": "banka", "acilisKurus": 100000},
+        headers=ayse,
+    ).json()
+
+    # 0 kayıt varken sayfa=5 istendiğinde toplam_sayfa=1 ve mevcut_sayfa=1 döner
+    bos = client.get("/islemler?sayfa=5&boyut=2", headers=ayse)
+    assert bos.status_code == 200
+    assert bos.json() == []
+    assert bos.headers["x-toplam-kayit"] == "0"
+    assert bos.headers["x-mevcut-sayfa"] == "1"
+    assert bos.headers["x-toplam-sayfa"] == "1"
+
+    # 5 kayıt ekle (1 gelir, 4 gider -> boyut=2 ile 3 sayfa)
+    kayitlar = [
+        (hazir_veriler["burs_id"], 300000, "2026-11-01"),
+        (hazir_veriler["market_id"], 10000, "2026-11-02"),
+        (hazir_veriler["market_id"], 20000, "2026-11-03"),
+        (hazir_veriler["market_id"], 30000, "2026-11-04"),
+        (hazir_veriler["market_id"], 40000, "2026-11-05"),
+    ]
+    for kat_id, tutar, tarih in kayitlar:
+        assert (
+            client.post(
+                "/islemler",
+                json={
+                    "hesapId": hesap["id"],
+                    "kategoriId": kat_id,
+                    "tutarKurus": tutar,
+                    "tarih": tarih,
+                    "aciklama": "Deneme",
+                },
+                headers=ayse,
+            ).status_code
+            == 201
+        )
+
+    # Sınırı aşan sayfa (sayfa=99) son geçerli sayfaya (3) sıkıştırılır
+    asan = client.get("/islemler?sayfa=99&boyut=2", headers=ayse)
+    assert asan.status_code == 200
+    assert asan.headers["x-toplam-kayit"] == "5"
+    assert asan.headers["x-mevcut-sayfa"] == "3"
+    assert asan.headers["x-toplam-sayfa"] == "3"
+    assert len(asan.json()) == 1
+    assert asan.json()[0]["tarih"] == "2026-11-01"
+
+    # Filtreli istekte de (tur=gelir -> 1 kayıt) sayfa=6 -> mevcut_sayfa=1
+    filtreli = client.get("/islemler?sayfa=6&tur=gelir&boyut=2", headers=ayse)
+    assert filtreli.status_code == 200
+    assert filtreli.headers["x-toplam-kayit"] == "1"
+    assert filtreli.headers["x-mevcut-sayfa"] == "1"
+    assert filtreli.headers["x-toplam-sayfa"] == "1"
+    assert len(filtreli.json()) == 1
+
+    # Geçersiz API sorgu parametreleri (0, negatif, metin) PDF O5 gereği 422 döner
+    for gecersiz in ("0", "-5", "abc"):
+        assert (
+            client.get(f"/islemler?sayfa={gecersiz}", headers=ayse).status_code == 422
+        )

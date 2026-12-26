@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.semalar import IslemCikti, IslemGirdi
-from app.servisler import ButceServisi, butce_servisi
+from app.servisler import ButceServisi, butce_servisi, sayfalama_basliklarini_yaz
 
 router = APIRouter(prefix="/islemler", tags=["İşlemler"])
 
 
 @router.get("", response_model=list[IslemCikti])
 def islemleri_listele(
+    response: Response,
     baslangic: str | None = Query(default=None),
     bitis: str | None = Query(default=None),
     hesap_id: int | None = Query(default=None, alias="hesapId"),
@@ -17,7 +18,7 @@ def islemleri_listele(
     boyut: int = Query(default=20, ge=1, le=100),
     servis: ButceServisi = Depends(butce_servisi),
 ) -> list[IslemCikti]:
-    return servis.islemleri_listele(
+    islemler, bilgi = servis.islemleri_listele(
         baslangic=baslangic,
         bitis=bitis,
         hesap_id=hesap_id,
@@ -26,6 +27,8 @@ def islemleri_listele(
         sayfa=sayfa,
         boyut=boyut,
     )
+    sayfalama_basliklarini_yaz(response, bilgi)
+    return islemler
 
 
 @router.get("/{islem_id}", response_model=IslemCikti)

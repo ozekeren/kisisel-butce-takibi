@@ -1,6 +1,8 @@
+from dataclasses import dataclass
 from datetime import date
+import math
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -54,6 +56,42 @@ def tarih_dogrula(tarih: str, alan_adi: str = "tarih") -> str:
             detail=f"{alan_adi} biçimi YYYY-AA-GG olmalıdır",
         ) from None
     return tarih
+
+
+@dataclass(frozen=True)
+class SayfalamaBilgisi:
+    """Tüm sayfalı liste uç noktalarında ortak kullanılan sayfalama özeti."""
+
+    toplam_kayit: int
+    mevcut_sayfa: int
+    toplam_sayfa: int
+    offset: int
+
+
+def sayfalama_hesapla(
+    istenen_sayfa: int, boyut: int, toplam_kayit: int
+) -> SayfalamaBilgisi:
+    """İstenen sayfa numarasını [1, toplam_sayfa] aralığına sıkıştırır.
+
+    Toplam kayıt 0 olsa dahi toplam_sayfa ve mevcut_sayfa 1 olarak korunur.
+    """
+    toplam_sayfa = max(1, math.ceil(toplam_kayit / boyut))
+    mevcut_sayfa = min(max(1, istenen_sayfa), toplam_sayfa)
+    return SayfalamaBilgisi(
+        toplam_kayit=toplam_kayit,
+        mevcut_sayfa=mevcut_sayfa,
+        toplam_sayfa=toplam_sayfa,
+        offset=(mevcut_sayfa - 1) * boyut,
+    )
+
+
+def sayfalama_basliklarini_yaz(
+    response: Response, bilgi: SayfalamaBilgisi
+) -> None:
+    """Standart sayfalama yanıt başlıklarını HTTP yanıtına ekler."""
+    response.headers["X-Toplam-Kayit"] = str(bilgi.toplam_kayit)
+    response.headers["X-Mevcut-Sayfa"] = str(bilgi.mevcut_sayfa)
+    response.headers["X-Toplam-Sayfa"] = str(bilgi.toplam_sayfa)
 
 
 class ButceServisi:
@@ -419,37 +457,45 @@ class ButceServisi:
         tur: str | None = None,
         sayfa: int = 1,
         boyut: int = 20,
-    ) -> list[IslemCikti]:
-        stmt = (
-            select(Islem)
-            .join(Kategori, Islem.kategori_id == Kategori.id)
-            .options(joinedload(Islem.hesap), joinedload(Islem.kategori))
-            .where(Islem.kullanici_id == self.kullanici_id)
-        )
+    ) -> tuple[list[IslemCikti], SayfalamaBilgisi]:
+        kosullar = [Islem.kullanici_id == self.kullanici_id]
         if baslangic:
             tarih_dogrula(baslangic, "baslangic")
-            stmt = stmt.where(Islem.tarih >= baslangic)
+            kosullar.append(Islem.tarih >= baslangic)
         if bitis:
             tarih_dogrula(bitis, "bitis")
-            stmt = stmt.where(Islem.tarih <= bitis)
+            kosullar.append(Islem.tarih <= bitis)
         if hesap_id is not None:
-            stmt = stmt.where(Islem.hesap_id == hesap_id)
+            kosullar.append(Islem.hesap_id == hesap_id)
         if kategori_id is not None:
-            stmt = stmt.where(Islem.kategori_id == kategori_id)
+            kosullar.append(Islem.kategori_id == kategori_id)
         if tur is not None:
             if tur not in ("gelir", "gider"):
                 raise HTTPException(
                     status_code=422, detail="Tür yalnızca 'gelir' veya 'gider' olabilir"
                 )
-            stmt = stmt.where(Kategori.tur == tur)
+            kosullar.append(Kategori.tur == tur)
+
+        sayim_stmt = (
+            select(func.count(Islem.id))
+            .select_from(Islem)
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .where(*kosullar)
+        )
+        toplam_kayit = int(self.db.scalar(sayim_stmt) or 0)
+        bilgi = sayfalama_hesapla(sayfa, boyut, toplam_kayit)
 
         stmt = (
-            stmt.order_by(Islem.tarih.desc(), Islem.id.desc())
+            select(Islem)
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .options(joinedload(Islem.hesap), joinedload(Islem.kategori))
+            .where(*kosullar)
+            .order_by(Islem.tarih.desc(), Islem.id.desc())
             .limit(boyut)
-            .offset((sayfa - 1) * boyut)
+            .offset(bilgi.offset)
         )
         islemler = self.db.execute(stmt).scalars().all()
-        return [self._islem_cikti(i) for i in islemler]
+        return [self._islem_cikti(i) for i in islemler], bilgi
 
     def islem_getir(self, islem_id: int) -> IslemCikti:
         return self._islem_cikti(self._islem_getir(islem_id))

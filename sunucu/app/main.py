@@ -27,6 +27,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Toplam-Kayit", "X-Mevcut-Sayfa", "X-Toplam-Sayfa"],
 )
 
 app.include_router(auth.router)
