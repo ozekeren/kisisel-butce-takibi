@@ -60,7 +60,7 @@ npm run dev
 ## Testler ve Derleme Doğrulaması
 
 ```powershell
-# Arka uç testleri (22 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, rapor, bütçe, kategori silme 409)
+# Arka uç testleri (26 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap türü/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, rapor, bütçe)
 cd sunucu
 .\venv\Scripts\Activate.ps1
 pytest -v
@@ -90,7 +90,8 @@ npm run build
 | `GET` | `/auth/ben` | Girişli | Aktif kullanıcı profili |
 | `GET/POST` | `/hesaplar` | Kullanıcı | Kendi hesapları (güncel bakiyeli) / hesap ekle |
 | `GET/PUT/DELETE` | `/hesaplar/{hesap_id}` | Sahibi | Hesap detay/güncelle/sil (`404` başkası) |
-| `GET/POST` | `/kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / özel kategori ekle |
+| `GET/POST` | `/kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / özel kategori ekle (`409` aynı ad+tür) |
+| `PUT/DELETE` | `/kategoriler/{kategori_id}` | Sahibi | Kişisel kategori düzenle/sil (`403` varsayılan, `404` başkası, `409` kullanımda/çakışma) |
 | `GET/POST` | `/islemler` | Kullanıcı | Filtreli & sayfalı liste / işlem ekle (`422`/`404`) |
 | `GET/PUT/DELETE` | `/islemler/{islem_id}` | Sahibi | İşlem detay/güncelle/sil (`404` başkası) |
 | `GET/POST` | `/butceler` | Kullanıcı | Aylık bütçe listele / ekle (`409` çift bütçe) |
