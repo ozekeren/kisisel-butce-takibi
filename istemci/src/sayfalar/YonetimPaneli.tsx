@@ -1,4 +1,3 @@
-import { Link } from 'react-router';
 import { istekGonder, type YonetimOzet } from '../api/istemci';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
@@ -122,62 +121,41 @@ export function YonetimPaneli() {
               </div>
             </section>
 
-            <div className="sayfa-yigin">
-              <section className="kart">
-                <h2>Varsayılan Kategori Dağılımı</h2>
-                {toplamKat === 0 ? (
-                  <p className="bos-durum">
-                    Henüz varsayılan kategori tanımlanmamış.
-                  </p>
-                ) : (
-                  <div className="sayfa-yigin">
-                    <div className="dagilim-cubuk" aria-hidden="true">
-                      <div
-                        className="dagilim-gelir"
-                        style={{ width: `${gelirYuzde}%` }}
-                      />
-                      <div
-                        className="dagilim-gider"
-                        style={{ width: `${giderYuzde}%` }}
-                      />
+            <section className="kart">
+              <h2>Varsayılan Kategori Dağılımı</h2>
+              {toplamKat === 0 ? (
+                <p className="bos-durum">
+                  Henüz varsayılan kategori tanımlanmamış.
+                </p>
+              ) : (
+                <div className="sayfa-yigin">
+                  <div className="dagilim-cubuk" aria-hidden="true">
+                    <div
+                      className="dagilim-gelir"
+                      style={{ width: `${gelirYuzde}%` }}
+                    />
+                    <div
+                      className="dagilim-gider"
+                      style={{ width: `${giderYuzde}%` }}
+                    />
+                  </div>
+                  <div className="dagilim-ozet">
+                    <div className="dagilim-satir">
+                      <span className="tur-etiket gelir">Gelir</span>
+                      <strong>
+                        {gelirKat} kategori (%{gelirYuzde})
+                      </strong>
                     </div>
-                    <div className="dagilim-ozet">
-                      <div className="dagilim-satir">
-                        <span className="tur-etiket gelir">Gelir</span>
-                        <strong>
-                          {gelirKat} kategori (%{gelirYuzde})
-                        </strong>
-                      </div>
-                      <div className="dagilim-satir">
-                        <span className="tur-etiket gider">Gider</span>
-                        <strong>
-                          {giderKat} kategori (%{giderYuzde})
-                        </strong>
-                      </div>
+                    <div className="dagilim-satir">
+                      <span className="tur-etiket gider">Gider</span>
+                      <strong>
+                        {giderKat} kategori (%{giderYuzde})
+                      </strong>
                     </div>
                   </div>
-                )}
-              </section>
-
-              <section className="kart">
-                <h2>Hızlı Erişim</h2>
-                <p className="alt-metin">
-                  Tüm kullanıcıların erişebileceği sistem varsayılan
-                  kategorilerini yönetin.
-                </p>
-                <div className="hizli-erisim">
-                  <Link to="/yonetim/kategoriler?yeni=1" className="dugme-link">
-                    + Yeni Varsayılan Kategori Ekle
-                  </Link>
-                  <Link
-                    to="/yonetim/kategoriler"
-                    className="ikincil-dugme dugme-link dugme-link-ikincil"
-                  >
-                    Kategorileri Yönet
-                  </Link>
                 </div>
-              </section>
-            </div>
+              )}
+            </section>
           </div>
         </>
       )}

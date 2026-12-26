@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useRef, useState, type FormEvent } from 'react';
 import { hataMesaji, istekGonder, type Kategori } from '../api/istemci';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 
 export function YonetimKategorilerSayfasi() {
   const { token } = useAuth();
-  const [searchParams] = useSearchParams();
   const adInputRef = useRef<HTMLInputElement | null>(null);
 
   const kategorilerDurum = useYukle<Kategori[]>(
@@ -29,12 +27,6 @@ export function YonetimKategorilerSayfasi() {
   );
 
   const turKilitli = (duzenlenen?.kullanimSayisi ?? 0) > 0;
-
-  useEffect(() => {
-    if (searchParams.get('yeni') === '1') {
-      adInputRef.current?.focus();
-    }
-  }, [searchParams]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
