@@ -74,14 +74,33 @@ class HesapCikti(TabanModel):
     tur: str
     acilis_kurus: int
     guncel_bakiye_kurus: int
+    islem_sayisi: int = 0
 
 
 # --- Kategoriler ---
 
 
+def kategori_adi_temizle(ad: str) -> str:
+    """Baş/sondaki ve aradaki fazla boşlukları tek boşluğa indirger."""
+    return " ".join(ad.strip().split())
+
+
+def kategori_adi_norm(ad: str) -> str:
+    """Türkçe büyük/küçük harf (İ/i, I/ı) duyarsız karşılaştırma anahtarı üretir."""
+    return kategori_adi_temizle(ad).replace("İ", "i").replace("I", "ı").lower()
+
+
 class KategoriGirdi(TabanModel):
     ad: str = Field(min_length=1, max_length=100)
     tur: Literal["gelir", "gider"]
+
+    @field_validator("ad")
+    @classmethod
+    def ad_bos_olamaz(cls, v: str) -> str:
+        temiz = kategori_adi_temizle(v)
+        if not temiz:
+            raise ValueError("Kategori adı boş olamaz")
+        return temiz
 
 
 class KategoriCikti(TabanModel):
@@ -89,6 +108,7 @@ class KategoriCikti(TabanModel):
     ad: str
     tur: str
     varsayilan: bool
+    kullanim_sayisi: int = 0
 
 
 # --- İşlemler ---

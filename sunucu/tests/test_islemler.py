@@ -237,12 +237,92 @@ def test_nakit_hesap_negatife_dusemez_422(client: TestClient, hazir_veriler):
     # 300 TL geliri silmek bakiyeyi -200 TL yapacağından 422 döner
     assert client.delete(f"/islemler/{gelir_id}", headers=ayse).status_code == 422
 
-    # Açılış bakiyesini 0'a düşürmek bakiyeyi -400 TL yapacağından 422 döner
+
+def test_islem_gecmisi_olan_hesabin_tur_ve_acilis_bakiyesi_degistirilemez_409(
+    client: TestClient, hazir_veriler
+):
+    ayse = hazir_veriler["ayse_baslik"]
+    hesap = client.post(
+        "/hesaplar",
+        json={"ad": "Banka Hesabım", "tur": "banka", "acilisKurus": 400000},
+        headers=ayse,
+    ).json()
+    assert hesap["islemSayisi"] == 0
+
+    # Henüz işlem yokken tür ve açılış bakiyesi güncellenebilir (200)
+    ilk_guncelleme = client.put(
+        f"/hesaplar/{hesap['id']}",
+        json={"ad": "Banka Hesabım", "tur": "nakit", "acilisKurus": 500000},
+        headers=ayse,
+    )
+    assert ilk_guncelleme.status_code == 200
+    assert ilk_guncelleme.json()["tur"] == "nakit"
+    assert ilk_guncelleme.json()["acilisKurus"] == 500000
+
+    # Hesaba bir işlem eklenince islemSayisi 1 olur
+    islem = client.post(
+        "/islemler",
+        json={
+            "hesapId": hesap["id"],
+            "kategoriId": hazir_veriler["burs_id"],
+            "tutarKurus": 600000,
+            "tarih": "2026-12-05",
+            "aciklama": "Burs",
+        },
+        headers=ayse,
+    ).json()
+
+    detay = client.get(f"/hesaplar/{hesap['id']}", headers=ayse).json()
+    assert detay["islemSayisi"] == 1
+    assert detay["guncelBakiyeKurus"] == 1100000
+
+    # İşlem varken yalnız hesap adını değiştirmek serbesttir (200)
+    ad_guncelleme = client.put(
+        f"/hesaplar/{hesap['id']}",
+        json={"ad": "Ana Cüzdan", "tur": "nakit", "acilisKurus": 500000},
+        headers=ayse,
+    )
+    assert ad_guncelleme.status_code == 200
+    assert ad_guncelleme.json()["ad"] == "Ana Cüzdan"
+
+    # İşlem varken açılış bakiyesini değiştirmek engellenir (409)
     assert (
         client.put(
-            f"/hesaplar/{nakit['id']}",
-            json={"ad": "Cüzdan", "tur": "nakit", "acilisKurus": 0},
+            f"/hesaplar/{hesap['id']}",
+            json={"ad": "Ana Cüzdan", "tur": "nakit", "acilisKurus": 600000},
             headers=ayse,
         ).status_code
-        == 422
+        == 409
     )
+
+    # İşlem varken hesap türünü değiştirmek engellenir (409)
+    assert (
+        client.put(
+            f"/hesaplar/{hesap['id']}",
+            json={"ad": "Ana Cüzdan", "tur": "banka", "acilisKurus": 500000},
+            headers=ayse,
+        ).status_code
+        == 409
+    )
+
+    # İşlem varken ikisini birden değiştirmek engellenir (409)
+    assert (
+        client.put(
+            f"/hesaplar/{hesap['id']}",
+            json={"ad": "Ana Cüzdan", "tur": "kredi", "acilisKurus": 600000},
+            headers=ayse,
+        ).status_code
+        == 409
+    )
+
+    # İşlem silinince (0 işlem) tür ve açılış bakiyesi yeniden değiştirilebilir (200)
+    assert client.delete(f"/islemler/{islem['id']}", headers=ayse).status_code == 204
+    son_guncelleme = client.put(
+        f"/hesaplar/{hesap['id']}",
+        json={"ad": "Ana Banka", "tur": "banka", "acilisKurus": 600000},
+        headers=ayse,
+    )
+    assert son_guncelleme.status_code == 200
+    assert son_guncelleme.json()["tur"] == "banka"
+    assert son_guncelleme.json()["acilisKurus"] == 600000
+    assert son_guncelleme.json()["islemSayisi"] == 0

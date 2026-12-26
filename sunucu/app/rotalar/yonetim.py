@@ -12,6 +12,7 @@ from app.semalar import (
     KategoriCikti,
     KategoriGirdi,
     YonetimOzetCikti,
+    kategori_adi_norm,
 )
 from app.veritabani import get_db
 
@@ -31,6 +32,44 @@ def _son_alti_ay() -> list[str]:
     return aylar
 
 
+def _varsayilan_kullanim_sayisi(db: Session, kategori_id: int) -> int:
+    islem_kullanim = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Islem)
+            .where(Islem.kategori_id == kategori_id)
+        )
+        or 0
+    )
+    butce_kullanim = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Butce)
+            .where(Butce.kategori_id == kategori_id)
+        )
+        or 0
+    )
+    return islem_kullanim + butce_kullanim
+
+
+def _varsayilan_cakisma_denetle(
+    db: Session, ad: str, tur: str, haric_id: int | None = None
+) -> None:
+    hedef_norm = kategori_adi_norm(ad)
+    stmt = select(Kategori).where(
+        Kategori.kullanici_id.is_(None),
+        Kategori.tur == tur,
+    )
+    for mevcut in db.execute(stmt).scalars().all():
+        if haric_id is not None and mevcut.id == haric_id:
+            continue
+        if kategori_adi_norm(mevcut.ad) == hedef_norm:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bu türde aynı isimde bir varsayılan kategori zaten mevcut",
+            )
+
+
 @router.get("/kategoriler", response_model=list[KategoriCikti])
 def varsayilan_kategoriler(
     _yonetici: Kullanici = Depends(yonetici_gerekli),
@@ -41,9 +80,35 @@ def varsayilan_kategoriler(
         .where(Kategori.kullanici_id.is_(None))
         .order_by(Kategori.tur, Kategori.ad)
     )
-    kategoriler = db.execute(stmt).scalars().all()
+    kategoriler = list(db.execute(stmt).scalars().all())
+    idler = [k.id for k in kategoriler]
+    kullanim: dict[int, int] = {}
+    if idler:
+        for satir in db.execute(
+            select(Islem.kategori_id, func.count(Islem.id).label("adet"))
+            .where(Islem.kategori_id.in_(idler))
+            .group_by(Islem.kategori_id)
+        ).all():
+            kullanim[satir.kategori_id] = kullanim.get(satir.kategori_id, 0) + int(
+                satir.adet
+            )
+        for satir in db.execute(
+            select(Butce.kategori_id, func.count(Butce.id).label("adet"))
+            .where(Butce.kategori_id.in_(idler))
+            .group_by(Butce.kategori_id)
+        ).all():
+            kullanim[satir.kategori_id] = kullanim.get(satir.kategori_id, 0) + int(
+                satir.adet
+            )
+
     return [
-        KategoriCikti(id=k.id, ad=k.ad, tur=k.tur, varsayilan=True)
+        KategoriCikti(
+            id=k.id,
+            ad=k.ad,
+            tur=k.tur,
+            varsayilan=True,
+            kullanim_sayisi=kullanim.get(k.id, 0),
+        )
         for k in kategoriler
     ]
 
@@ -58,26 +123,18 @@ def varsayilan_kategori_ekle(
     _yonetici: Kullanici = Depends(yonetici_gerekli),
     db: Session = Depends(get_db),
 ) -> KategoriCikti:
-    ad = veri.ad.strip()
-    mevcut = db.execute(
-        select(Kategori).where(
-            Kategori.kullanici_id.is_(None),
-            Kategori.ad == ad,
-            Kategori.tur == veri.tur,
-        )
-    ).scalar_one_or_none()
-    if mevcut is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Bu varsayılan kategori zaten mevcut",
-        )
+    _varsayilan_cakisma_denetle(db, veri.ad, veri.tur)
 
-    kategori = Kategori(kullanici_id=None, ad=ad, tur=veri.tur)
+    kategori = Kategori(kullanici_id=None, ad=veri.ad, tur=veri.tur)
     db.add(kategori)
     db.commit()
     db.refresh(kategori)
     return KategoriCikti(
-        id=kategori.id, ad=kategori.ad, tur=kategori.tur, varsayilan=True
+        id=kategori.id,
+        ad=kategori.ad,
+        tur=kategori.tur,
+        varsayilan=True,
+        kullanim_sayisi=0,
     )
 
 
@@ -95,27 +152,25 @@ def varsayilan_kategori_guncelle(
             detail="Varsayılan kategori bulunamadı",
         )
 
-    ad = veri.ad.strip()
-    cakisan = db.execute(
-        select(Kategori).where(
-            Kategori.kullanici_id.is_(None),
-            Kategori.ad == ad,
-            Kategori.tur == veri.tur,
-            Kategori.id != kategori_id,
-        )
-    ).scalar_one_or_none()
-    if cakisan is not None:
+    kullanim = _varsayilan_kullanim_sayisi(db, kategori_id)
+    if kullanim > 0 and veri.tur != kategori.tur:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Bu varsayılan kategori zaten mevcut",
+            detail="İşlem veya bütçe geçmişi bulunan kategorinin türü değiştirilemez",
         )
 
-    kategori.ad = ad
+    _varsayilan_cakisma_denetle(db, veri.ad, veri.tur, haric_id=kategori_id)
+
+    kategori.ad = veri.ad
     kategori.tur = veri.tur
     db.commit()
     db.refresh(kategori)
     return KategoriCikti(
-        id=kategori.id, ad=kategori.ad, tur=kategori.tur, varsayilan=True
+        id=kategori.id,
+        ad=kategori.ad,
+        tur=kategori.tur,
+        varsayilan=True,
+        kullanim_sayisi=kullanim,
     )
 
 
@@ -135,23 +190,7 @@ def varsayilan_kategori_sil(
             detail="Varsayılan kategori bulunamadı",
         )
 
-    islem_kullanim = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Islem)
-            .where(Islem.kategori_id == kategori_id)
-        )
-        or 0
-    )
-    butce_kullanim = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Butce)
-            .where(Butce.kategori_id == kategori_id)
-        )
-        or 0
-    )
-    if islem_kullanim > 0 or butce_kullanim > 0:
+    if _varsayilan_kullanim_sayisi(db, kategori_id) > 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Bu kategori mevcut işlem veya bütçelerde kullanıldığı için silinemez",

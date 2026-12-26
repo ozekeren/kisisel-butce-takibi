@@ -20,6 +20,7 @@ from app.semalar import (
     KategoriCikti,
     KategoriGirdi,
     KategoriHarcamaCikti,
+    kategori_adi_norm,
 )
 from app.veritabani import get_db
 
@@ -119,12 +120,15 @@ class ButceServisi:
         )
 
     @staticmethod
-    def _kategori_cikti(kategori: Kategori) -> KategoriCikti:
+    def _kategori_cikti(
+        kategori: Kategori, kullanim_sayisi: int = 0
+    ) -> KategoriCikti:
         return KategoriCikti(
             id=kategori.id,
             ad=kategori.ad,
             tur=kategori.tur,
             varsayilan=kategori.kullanici_id is None,
+            kullanim_sayisi=kullanim_sayisi,
         )
 
     # --- Hesaplar ---
@@ -146,6 +150,19 @@ class ButceServisi:
             netler[h_id] = netler.get(h_id, 0) + fark
         return netler
 
+    def _hesap_islem_sayilari(self, hesap_id: int | None = None) -> dict[int, int]:
+        """Hesap başına kayıtlı işlem sayısını SQL ile hesaplar."""
+        stmt = (
+            select(Islem.hesap_id, func.count(Islem.id).label("adet"))
+            .where(Islem.kullanici_id == self.kullanici_id)
+            .group_by(Islem.hesap_id)
+        )
+        if hesap_id is not None:
+            stmt = stmt.where(Islem.hesap_id == hesap_id)
+        return {
+            satir.hesap_id: int(satir.adet) for satir in self.db.execute(stmt).all()
+        }
+
     def hesaplari_listele(self) -> list[HesapCikti]:
         stmt = (
             select(Hesap)
@@ -154,6 +171,7 @@ class ButceServisi:
         )
         hesaplar = list(self.db.execute(stmt).scalars().all())
         netler = self._hesap_hareket_netleri()
+        islem_sayilari = self._hesap_islem_sayilari()
         return [
             HesapCikti(
                 id=h.id,
@@ -161,6 +179,7 @@ class ButceServisi:
                 tur=h.tur,
                 acilis_kurus=h.acilis_kurus,
                 guncel_bakiye_kurus=h.acilis_kurus + netler.get(h.id, 0),
+                islem_sayisi=islem_sayilari.get(h.id, 0),
             )
             for h in hesaplar
         ]
@@ -168,12 +187,14 @@ class ButceServisi:
     def hesap_getir(self, hesap_id: int) -> HesapCikti:
         hesap = self._hesap_getir(hesap_id)
         netler = self._hesap_hareket_netleri(hesap.id)
+        islem_sayilari = self._hesap_islem_sayilari(hesap.id)
         return HesapCikti(
             id=hesap.id,
             ad=hesap.ad,
             tur=hesap.tur,
             acilis_kurus=hesap.acilis_kurus,
             guncel_bakiye_kurus=hesap.acilis_kurus + netler.get(hesap.id, 0),
+            islem_sayisi=islem_sayilari.get(hesap.id, 0),
         )
 
     def hesap_ekle(self, veri: HesapGirdi) -> HesapCikti:
@@ -192,6 +213,7 @@ class ButceServisi:
             tur=hesap.tur,
             acilis_kurus=hesap.acilis_kurus,
             guncel_bakiye_kurus=hesap.acilis_kurus,
+            islem_sayisi=0,
         )
 
     def _hesap_guncel_bakiye(self, hesap: Hesap) -> int:
@@ -200,6 +222,25 @@ class ButceServisi:
 
     def hesap_guncelle(self, hesap_id: int, veri: HesapGirdi) -> HesapCikti:
         hesap = self._hesap_getir(hesap_id)
+        islem_sayisi = self._hesap_islem_sayilari(hesap.id).get(hesap.id, 0)
+        if islem_sayisi > 0:
+            tur_degisti = veri.tur != hesap.tur
+            acilis_degisti = veri.acilis_kurus != hesap.acilis_kurus
+            if tur_degisti and acilis_degisti:
+                raise HTTPException(
+                    status_code=409,
+                    detail="İşlem geçmişi bulunan hesabın türü ve açılış bakiyesi değiştirilemez",
+                )
+            if tur_degisti:
+                raise HTTPException(
+                    status_code=409,
+                    detail="İşlem geçmişi bulunan hesabın türü değiştirilemez",
+                )
+            if acilis_degisti:
+                raise HTTPException(
+                    status_code=409,
+                    detail="İşlem geçmişi bulunan hesabın açılış bakiyesi değiştirilemez",
+                )
         net = self._hesap_hareket_netleri(hesap.id).get(hesap.id, 0)
         if veri.tur == "nakit" and veri.acilis_kurus + net < 0:
             raise HTTPException(
@@ -217,6 +258,7 @@ class ButceServisi:
             tur=hesap.tur,
             acilis_kurus=hesap.acilis_kurus,
             guncel_bakiye_kurus=hesap.acilis_kurus + net,
+            islem_sayisi=islem_sayisi,
         )
 
     def hesap_sil(self, hesap_id: int) -> None:
@@ -225,6 +267,82 @@ class ButceServisi:
         self.db.commit()
 
     # --- Kategoriler ---
+
+    def _kategori_kullanim_sayisi(self, kategori_id: int) -> int:
+        islem_adet = int(
+            self.db.scalar(
+                select(func.count())
+                .select_from(Islem)
+                .where(Islem.kategori_id == kategori_id)
+            )
+            or 0
+        )
+        butce_adet = int(
+            self.db.scalar(
+                select(func.count())
+                .select_from(Butce)
+                .where(Butce.kategori_id == kategori_id)
+            )
+            or 0
+        )
+        return islem_adet + butce_adet
+
+    def _kategori_kullanim_haritasi(self, kategori_idleri: list[int]) -> dict[int, int]:
+        if not kategori_idleri:
+            return {}
+        harita: dict[int, int] = {}
+        islem_stmt = (
+            select(Islem.kategori_id, func.count(Islem.id).label("adet"))
+            .where(Islem.kategori_id.in_(kategori_idleri))
+            .group_by(Islem.kategori_id)
+        )
+        for satir in self.db.execute(islem_stmt).all():
+            harita[satir.kategori_id] = harita.get(satir.kategori_id, 0) + int(
+                satir.adet
+            )
+        butce_stmt = (
+            select(Butce.kategori_id, func.count(Butce.id).label("adet"))
+            .where(Butce.kategori_id.in_(kategori_idleri))
+            .group_by(Butce.kategori_id)
+        )
+        for satir in self.db.execute(butce_stmt).all():
+            harita[satir.kategori_id] = harita.get(satir.kategori_id, 0) + int(
+                satir.adet
+            )
+        return harita
+
+    def _kisisel_kategori_getir(self, kategori_id: int) -> Kategori:
+        kategori = self.db.get(Kategori, kategori_id)
+        if kategori is None:
+            raise HTTPException(status_code=404, detail="Kategori bulunamadı")
+        if kategori.kullanici_id is None:
+            raise HTTPException(
+                status_code=403,
+                detail="Varsayılan kategoriler değiştirilemez veya silinemez",
+            )
+        if kategori.kullanici_id != self.kullanici_id:
+            raise HTTPException(status_code=404, detail="Kategori bulunamadı")
+        return kategori
+
+    def _kategori_cakisma_denetle(
+        self, ad: str, tur: str, haric_id: int | None = None
+    ) -> None:
+        hedef_norm = kategori_adi_norm(ad)
+        stmt = select(Kategori).where(
+            Kategori.tur == tur,
+            or_(
+                Kategori.kullanici_id.is_(None),
+                Kategori.kullanici_id == self.kullanici_id,
+            ),
+        )
+        for mevcut in self.db.execute(stmt).scalars().all():
+            if haric_id is not None and mevcut.id == haric_id:
+                continue
+            if kategori_adi_norm(mevcut.ad) == hedef_norm:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Bu türde aynı isimde bir kategori zaten mevcut",
+                )
 
     def kategorileri_listele(self) -> list[KategoriCikti]:
         stmt = (
@@ -237,19 +355,58 @@ class ButceServisi:
             )
             .order_by(Kategori.tur, Kategori.ad)
         )
-        kategoriler = self.db.execute(stmt).scalars().all()
-        return [self._kategori_cikti(k) for k in kategoriler]
+        kategoriler = list(self.db.execute(stmt).scalars().all())
+        kisisel_idler = [k.id for k in kategoriler if k.kullanici_id is not None]
+        kullanim = self._kategori_kullanim_haritasi(kisisel_idler)
+        return [
+            self._kategori_cikti(k, kullanim.get(k.id, 0)) for k in kategoriler
+        ]
 
     def kategori_ekle(self, veri: KategoriGirdi) -> KategoriCikti:
+        self._kategori_cakisma_denetle(veri.ad, veri.tur)
         kategori = Kategori(
             kullanici_id=self.kullanici_id,
-            ad=veri.ad.strip(),
+            ad=veri.ad,
             tur=veri.tur,
         )
         self.db.add(kategori)
         self.db.commit()
         self.db.refresh(kategori)
-        return self._kategori_cikti(kategori)
+        return self._kategori_cikti(kategori, 0)
+
+    def kategori_guncelle(
+        self, kategori_id: int, veri: KategoriGirdi
+    ) -> KategoriCikti:
+        kategori = self._kisisel_kategori_getir(kategori_id)
+        kullanim = self._kategori_kullanim_sayisi(kategori.id)
+        if kullanim > 0 and veri.tur != kategori.tur:
+            raise HTTPException(
+                status_code=409,
+                detail="İşlem veya bütçe geçmişi bulunan kategorinin türü değiştirilemez",
+            )
+        self._kategori_cakisma_denetle(veri.ad, veri.tur, haric_id=kategori.id)
+        kategori.ad = veri.ad
+        kategori.tur = veri.tur
+        self.db.commit()
+        self.db.refresh(kategori)
+        return self._kategori_cikti(kategori, kullanim)
+
+    def kategori_sil(self, kategori_id: int) -> None:
+        kategori = self._kisisel_kategori_getir(kategori_id)
+        if self._kategori_kullanim_sayisi(kategori.id) > 0:
+            raise HTTPException(
+                status_code=409,
+                detail="Bu kategori mevcut işlem veya bütçelerde kullanıldığı için silinemez",
+            )
+        self.db.delete(kategori)
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Bu kategori mevcut kayıtlarla ilişkili olduğu için silinemez",
+            ) from exc
 
     # --- İşlemler ---
 
@@ -429,7 +586,7 @@ class ButceServisi:
         if self.db.execute(mevcut_stmt).scalar_one_or_none() is not None:
             raise HTTPException(
                 status_code=409,
-                detail="Bu kategori ve ay için zaten bir bütçe tanımlı",
+                detail="Aynı kategori ve ay için yalnızca bir bütçe oluşturulabilir.",
             )
 
         butce = Butce(
@@ -445,7 +602,7 @@ class ButceServisi:
             self.db.rollback()
             raise HTTPException(
                 status_code=409,
-                detail="Bu kategori ve ay için zaten bir bütçe tanımlı",
+                detail="Aynı kategori ve ay için yalnızca bir bütçe oluşturulabilir.",
             ) from exc
 
         return ButceCikti(
