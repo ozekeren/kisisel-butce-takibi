@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { hataMesaji, istekGonder, type Hesap } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import {
   kurusInputMetni,
@@ -133,18 +134,17 @@ export function HesapDetaySayfasi() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="form-dikey">
-            {formHata && (
-              <p className="hata-kutu" role="alert">
-                {formHata}
-              </p>
-            )}
+            <HataKutusu mesaj={formHata} onKapat={() => setFormHata(null)} />
 
             <label>
               Hesap Adı
               <input
                 type="text"
                 value={ad}
-                onChange={(e) => setAd(e.target.value)}
+                onChange={(e) => {
+                  setAd(e.target.value);
+                  setFormHata(null);
+                }}
                 required
               />
             </label>
@@ -153,9 +153,10 @@ export function HesapDetaySayfasi() {
               Tür
               <select
                 value={tur}
-                onChange={(e) =>
-                  setTur(e.target.value as 'nakit' | 'banka' | 'kredi')
-                }
+                onChange={(e) => {
+                  setTur(e.target.value as 'nakit' | 'banka' | 'kredi');
+                  setFormHata(null);
+                }}
                 disabled={alanlarKilitli}
               >
                 <option value="banka">Banka</option>
@@ -170,7 +171,10 @@ export function HesapDetaySayfasi() {
                 type="text"
                 inputMode="decimal"
                 value={acilisMetin}
-                onChange={(e) => setAcilisMetin(e.target.value)}
+                onChange={(e) => {
+                  setAcilisMetin(e.target.value);
+                  setFormHata(null);
+                }}
                 disabled={alanlarKilitli}
                 required
               />

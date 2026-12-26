@@ -6,6 +6,7 @@ import {
   type Butce,
   type Kategori,
 } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 import {
@@ -148,18 +149,17 @@ export function ButcelerSayfasi() {
               ? `Bütçe Sınırını Güncelle (${duzenlenen.kategoriAdi})`
               : 'Yeni Bütçe Sınırı'}
           </h2>
-          {hata && (
-            <p className="hata-kutu" role="alert">
-              {hata}
-            </p>
-          )}
+          <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
           <form onSubmit={handleSubmit} className="form-dikey">
             {!duzenlenen && (
               <label>
                 Gider Kategorisi
                 <select
                   value={kategoriId}
-                  onChange={(e) => setKategoriId(e.target.value)}
+                  onChange={(e) => {
+                    setKategoriId(e.target.value);
+                    setHata(null);
+                  }}
                   required
                 >
                   <option value="">Kategori seçin...</option>
@@ -178,7 +178,10 @@ export function ButcelerSayfasi() {
                 inputMode="decimal"
                 placeholder="ör. 1000,00"
                 value={sinirMetin}
-                onChange={(e) => setSinirMetin(e.target.value)}
+                onChange={(e) => {
+                  setSinirMetin(e.target.value);
+                  setHata(null);
+                }}
                 required
               />
             </label>

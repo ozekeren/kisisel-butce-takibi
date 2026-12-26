@@ -7,6 +7,7 @@ import {
   type Islem,
   type Kategori,
 } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 import { tlBicimle } from '../yardimcilar/para';
@@ -54,6 +55,7 @@ export function IslemlerSayfasi() {
   );
 
   function filtreGuncelle(anahtar: string, deger: string) {
+    setSilHata(null);
     const yeni = new URLSearchParams(parametreler);
     if (deger) {
       yeni.set(anahtar, deger);
@@ -65,6 +67,7 @@ export function IslemlerSayfasi() {
   }
 
   function sayfaDegistir(yeniSayfa: number) {
+    setSilHata(null);
     const yeni = new URLSearchParams(parametreler);
     yeni.set('sayfa', String(yeniSayfa));
     setParametreler(yeni);
@@ -159,7 +162,10 @@ export function IslemlerSayfasi() {
             <button
               type="button"
               className="ikincil-dugme"
-              onClick={() => setParametreler({})}
+              onClick={() => {
+                setSilHata(null);
+                setParametreler({});
+              }}
             >
               Filtreleri Temizle
             </button>
@@ -168,11 +174,7 @@ export function IslemlerSayfasi() {
       </section>
 
       <section className="kart">
-        {silHata && (
-          <p className="hata-kutu" role="alert">
-            {silHata}
-          </p>
-        )}
+        <HataKutusu mesaj={silHata} onKapat={() => setSilHata(null)} />
         {islemlerDurum.yukleniyor && (
           <p className="bilgi-kutu">İşlemler yükleniyor...</p>
         )}

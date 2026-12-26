@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { hataMesaji, istekGonder, type Kategori } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 
@@ -106,7 +107,7 @@ export function YonetimKategorilerSayfasi() {
           <h1>Kategori Yönetimi</h1>
           <p className="alt-metin">
             Tüm kullanıcıların erişebildiği varsayılan gelir ve gider
-            kategorilerini ekleyin, düzenleyin veya silin.
+            kategorilerini yönetin.
           </p>
         </div>
       </div>
@@ -118,11 +119,7 @@ export function YonetimKategorilerSayfasi() {
               ? 'Varsayılan Kategoriyi Düzenle'
               : 'Yeni Varsayılan Kategori'}
           </h2>
-          {hata && (
-            <p className="hata-kutu" role="alert">
-              {hata}
-            </p>
-          )}
+          <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
           <form onSubmit={handleSubmit} className="form-dikey">
             <label>
               Kategori Adı
@@ -130,7 +127,11 @@ export function YonetimKategorilerSayfasi() {
                 ref={adInputRef}
                 type="text"
                 value={ad}
-                onChange={(e) => setAd(e.target.value)}
+                onChange={(e) => {
+                  setAd(e.target.value);
+                  setHata(null);
+                  setListeHata(null);
+                }}
                 required
                 placeholder="ör. Sağlık"
               />
@@ -139,7 +140,11 @@ export function YonetimKategorilerSayfasi() {
               Tür
               <select
                 value={tur}
-                onChange={(e) => setTur(e.target.value as 'gelir' | 'gider')}
+                onChange={(e) => {
+                  setTur(e.target.value as 'gelir' | 'gider');
+                  setHata(null);
+                  setListeHata(null);
+                }}
                 disabled={turKilitli}
               >
                 <option value="gider">Gider</option>
@@ -186,7 +191,10 @@ export function YonetimKategorilerSayfasi() {
               <input
                 type="search"
                 value={arama}
-                onChange={(e) => setArama(e.target.value)}
+                onChange={(e) => {
+                  setArama(e.target.value);
+                  setListeHata(null);
+                }}
                 placeholder="Ad ile ara..."
               />
             </label>
@@ -194,9 +202,10 @@ export function YonetimKategorilerSayfasi() {
               Tür Filtresi
               <select
                 value={turFiltre}
-                onChange={(e) =>
-                  setTurFiltre(e.target.value as 'tumu' | 'gelir' | 'gider')
-                }
+                onChange={(e) => {
+                  setTurFiltre(e.target.value as 'tumu' | 'gelir' | 'gider');
+                  setListeHata(null);
+                }}
               >
                 <option value="tumu">Tümü</option>
                 <option value="gelir">Gelir</option>
@@ -205,11 +214,7 @@ export function YonetimKategorilerSayfasi() {
             </label>
           </div>
 
-          {listeHata && (
-            <p className="hata-kutu" role="alert">
-              {listeHata}
-            </p>
-          )}
+          <HataKutusu mesaj={listeHata} onKapat={() => setListeHata(null)} />
           {kategorilerDurum.yukleniyor && (
             <p className="bilgi-kutu">Kategoriler yükleniyor...</p>
           )}
@@ -255,6 +260,7 @@ export function YonetimKategorilerSayfasi() {
                                   setAd(k.ad);
                                   setTur(k.tur);
                                   setHata(null);
+                                  setListeHata(null);
                                   adInputRef.current?.focus();
                                 }}
                               >

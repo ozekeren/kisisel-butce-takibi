@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 
 export function GirisSayfasi() {
@@ -40,11 +41,7 @@ export function GirisSayfasi() {
         <h1>Giriş Yap</h1>
         <p className="alt-metin">Kişisel Bütçe Takibi hesabınıza erişin.</p>
 
-        {hata && (
-          <p className="hata-kutu" role="alert">
-            {hata}
-          </p>
-        )}
+        <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
 
         <form onSubmit={handleSubmit} className="form-dikey">
           <label>
@@ -52,7 +49,10 @@ export function GirisSayfasi() {
             <input
               type="text"
               value={kullaniciAdi}
-              onChange={(e) => setKullaniciAdi(e.target.value)}
+              onChange={(e) => {
+                setKullaniciAdi(e.target.value);
+                setHata(null);
+              }}
               required
               autoComplete="username"
             />
@@ -63,7 +63,10 @@ export function GirisSayfasi() {
             <input
               type="password"
               value={sifre}
-              onChange={(e) => setSifre(e.target.value)}
+              onChange={(e) => {
+                setSifre(e.target.value);
+                setHata(null);
+              }}
               required
               autoComplete="current-password"
             />

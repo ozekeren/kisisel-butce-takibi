@@ -7,6 +7,7 @@ import {
   type Islem,
   type Kategori,
 } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 import {
@@ -148,17 +149,16 @@ export function IslemFormuSayfasi() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="form-dikey">
-            {hata && (
-              <p className="hata-kutu" role="alert">
-                {hata}
-              </p>
-            )}
+            <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
 
             <label>
               Hesap
               <select
                 value={hesapId}
-                onChange={(e) => setHesapId(e.target.value)}
+                onChange={(e) => {
+                  setHesapId(e.target.value);
+                  setHata(null);
+                }}
                 required
               >
                 <option value="">Hesap seçin...</option>
@@ -174,7 +174,10 @@ export function IslemFormuSayfasi() {
               Kategori
               <select
                 value={kategoriId}
-                onChange={(e) => setKategoriId(e.target.value)}
+                onChange={(e) => {
+                  setKategoriId(e.target.value);
+                  setHata(null);
+                }}
                 required
               >
                 <option value="">Kategori seçin...</option>
@@ -193,7 +196,10 @@ export function IslemFormuSayfasi() {
                 inputMode="decimal"
                 placeholder="ör. 250,00"
                 value={tutarMetin}
-                onChange={(e) => setTutarMetin(e.target.value)}
+                onChange={(e) => {
+                  setTutarMetin(e.target.value);
+                  setHata(null);
+                }}
                 required
               />
             </label>
@@ -203,7 +209,10 @@ export function IslemFormuSayfasi() {
               <input
                 type="date"
                 value={tarih}
-                onChange={(e) => setTarih(e.target.value)}
+                onChange={(e) => {
+                  setTarih(e.target.value);
+                  setHata(null);
+                }}
                 required
               />
             </label>
@@ -214,7 +223,10 @@ export function IslemFormuSayfasi() {
                 type="text"
                 maxLength={255}
                 value={aciklama}
-                onChange={(e) => setAciklama(e.target.value)}
+                onChange={(e) => {
+                  setAciklama(e.target.value);
+                  setHata(null);
+                }}
                 placeholder="ör. Haftalık market alışverişi"
               />
             </label>

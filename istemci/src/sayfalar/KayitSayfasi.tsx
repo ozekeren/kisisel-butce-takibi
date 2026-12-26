@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { istekGonder } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 
 export function KayitSayfasi() {
@@ -55,11 +56,7 @@ export function KayitSayfasi() {
         <h1>Kayıt Ol</h1>
         <p className="alt-metin">Yeni bir kişisel bütçe hesabı oluşturun.</p>
 
-        {hata && (
-          <p className="hata-kutu" role="alert">
-            {hata}
-          </p>
-        )}
+        <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
 
         <form onSubmit={handleSubmit} className="form-dikey">
           <label>
@@ -67,7 +64,10 @@ export function KayitSayfasi() {
             <input
               type="text"
               value={kullaniciAdi}
-              onChange={(e) => setKullaniciAdi(e.target.value)}
+              onChange={(e) => {
+                setKullaniciAdi(e.target.value);
+                setHata(null);
+              }}
               required
               minLength={3}
               autoComplete="username"
@@ -79,7 +79,10 @@ export function KayitSayfasi() {
             <input
               type="password"
               value={sifre}
-              onChange={(e) => setSifre(e.target.value)}
+              onChange={(e) => {
+                setSifre(e.target.value);
+                setHata(null);
+              }}
               required
               minLength={6}
               autoComplete="new-password"
@@ -91,7 +94,10 @@ export function KayitSayfasi() {
             <input
               type="password"
               value={sifreTekrar}
-              onChange={(e) => setSifreTekrar(e.target.value)}
+              onChange={(e) => {
+                setSifreTekrar(e.target.value);
+                setHata(null);
+              }}
               required
               minLength={6}
               autoComplete="new-password"

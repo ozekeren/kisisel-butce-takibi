@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { hataMesaji, istekGonder, type Hesap } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 import { kurusaCevir, tlBicimle } from '../yardimcilar/para';
@@ -128,18 +129,17 @@ export function HesaplarSayfasi() {
 
       <section className="kart dar-kart">
         <h2>Yeni Hesap Ekle</h2>
-        {hesapHata && (
-          <p className="hata-kutu" role="alert">
-            {hesapHata}
-          </p>
-        )}
+        <HataKutusu mesaj={hesapHata} onKapat={() => setHesapHata(null)} />
         <form onSubmit={hesapEkle} className="form-dikey">
           <label>
             Hesap Adı
             <input
               type="text"
               value={ad}
-              onChange={(e) => setAd(e.target.value)}
+              onChange={(e) => {
+                setAd(e.target.value);
+                setHesapHata(null);
+              }}
               required
               placeholder="ör. Ziraat Bankası"
             />
@@ -148,9 +148,10 @@ export function HesaplarSayfasi() {
             Tür
             <select
               value={tur}
-              onChange={(e) =>
-                setTur(e.target.value as 'nakit' | 'banka' | 'kredi')
-              }
+              onChange={(e) => {
+                setTur(e.target.value as 'nakit' | 'banka' | 'kredi');
+                setHesapHata(null);
+              }}
             >
               <option value="banka">Banka</option>
               <option value="nakit">Nakit</option>
@@ -163,7 +164,10 @@ export function HesaplarSayfasi() {
               type="text"
               inputMode="decimal"
               value={acilisMetin}
-              onChange={(e) => setAcilisMetin(e.target.value)}
+              onChange={(e) => {
+                setAcilisMetin(e.target.value);
+                setHesapHata(null);
+              }}
               required
             />
           </label>

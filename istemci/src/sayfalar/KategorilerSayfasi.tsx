@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { hataMesaji, istekGonder, type Kategori } from '../api/istemci';
+import { HataKutusu } from '../bilesenler/HataKutusu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
 
@@ -117,11 +118,7 @@ export function KategorilerSayfasi() {
         <h2>
           {duzenlenen ? 'Kişisel Kategoriyi Düzenle' : 'Kişisel Kategori Ekle'}
         </h2>
-        {hata && (
-          <p className="hata-kutu" role="alert">
-            {hata}
-          </p>
-        )}
+        <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
         <form onSubmit={handleSubmit} className="form-dikey">
           <label>
             Kategori Adı
@@ -129,7 +126,11 @@ export function KategorilerSayfasi() {
               ref={adInputRef}
               type="text"
               value={ad}
-              onChange={(e) => setAd(e.target.value)}
+              onChange={(e) => {
+                setAd(e.target.value);
+                setHata(null);
+                setListeHata(null);
+              }}
               required
               placeholder="ör. Spor Salonu"
             />
@@ -138,7 +139,11 @@ export function KategorilerSayfasi() {
             Tür
             <select
               value={tur}
-              onChange={(e) => setTur(e.target.value as 'gelir' | 'gider')}
+              onChange={(e) => {
+                setTur(e.target.value as 'gelir' | 'gider');
+                setHata(null);
+                setListeHata(null);
+              }}
               disabled={turKilitli}
             >
               <option value="gider">Gider</option>
@@ -203,11 +208,7 @@ export function KategorilerSayfasi() {
 
           <section className="kart">
             <h2>Kişisel Kategoriler</h2>
-            {listeHata && (
-              <p className="hata-kutu" role="alert">
-                {listeHata}
-              </p>
-            )}
+            <HataKutusu mesaj={listeHata} onKapat={() => setListeHata(null)} />
             {kisiseller.length === 0 ? (
               <p className="bos-durum">
                 Henüz kişisel kategori eklemediniz. Yukarıdaki formdan yeni

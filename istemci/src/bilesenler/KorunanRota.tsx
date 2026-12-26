@@ -30,7 +30,7 @@ export function KorunanRota({ children, rol }: KorunanRotaProps) {
 
     return (
       <section className="kart sayfa-yigin" role="alert">
-        <div className="hata-kutu">
+        <div className="hata-kutu hata-kutu-blok">
           <h2>Erişim Yetkiniz Yok</h2>
           <p>{aciklama}</p>
         </div>
