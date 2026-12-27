@@ -1,0 +1,54 @@
+name: CI — Test ve Derleme Doğrulaması
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  sunucu-test:
+    name: Arka Uç (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sunucu
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: sunucu/requirements.txt
+
+      - name: Bağımlılıkları yükle
+        run: pip install -r requirements.txt
+
+      - name: Testleri çalıştır
+        run: pytest -v
+
+  istemci-derle:
+    name: Ön Yüz (tsc + vite build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: istemci
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+
+      - name: Node.js 24 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: istemci/package-lock.json
+
+      - name: Bağımlılıkları yükle
+        run: npm ci
+
+      - name: Tip kontrolü ve üretim derlemesi
+        run: npm run build

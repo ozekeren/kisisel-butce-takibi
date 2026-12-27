@@ -1,0 +1,34 @@
+services:
+  sunucu:
+    build:
+      context: ./sunucu
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-docker-gelistirme-icin-gecici-anahtar-degistirin-32chr}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
+      DATABASE_URL: sqlite:////veri/butce.db
+      CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+    volumes:
+      - butce_veri:/veri
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/saglik')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  istemci:
+    build:
+      context: ./istemci
+      args:
+        VITE_API_URL: /api
+    restart: unless-stopped
+    depends_on:
+      sunucu:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  butce_veri:

@@ -118,7 +118,7 @@ npm run build
 | `/yonetim` | Yönetim Genel Bakış (istatistik kartları, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
 | `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, düzenle, sil, ara, tür filtresi) | Yönetici |
 
-## Ek Puan Özellikleri (E1, E3)
+## Ek Puan Özellikleri (E1, E2, E3)
 
 ### E1 — Güvenlik Sertleştirme ve Tehdit Modeli
 
@@ -141,6 +141,25 @@ npm run build
   2. Giriş ekranında arka arkaya 10 kez hatalı deneme yaptıktan sonra 11. denemede `429` hız sınırı uyarısını gözlemleyin.
   3. Yeni bir test kullanıcısı kaydedip örnek hesap/işlem ekledikten sonra `Hesaplar` sayfasındaki **Kullanıcı Hesabını Sil** bölümünden şifreyle silerek oturumun kapandığını ve eski verilerin tamamen silindiğini doğrulayın.
 
+### E2 — Docker Compose ile Dağıtım ve GitHub Actions CI
+
+- **Tek Komutla Docker Dağıtımı (`docker-compose.yml`):**
+  - `sunucu` konteyneri (`sunucu/Dockerfile`): Python 3.12 üzerinde ilk açılışta `python -m app.tohum` ile idempotent tohum verisini yükler ve FastAPI'yi başlatır; SQLite dosyası kalıcı Docker hacminde (`butce_veri:/veri/butce.db`) saklanır.
+  - `istemci` konteyneri (`istemci/Dockerfile` + `istemci/nginx.conf`): Çok aşamalı derleme ile React uygulamasını `nginx` arkasında sunar, SPA rotaları için `try_files` uygular ve `/api/` isteklerini iç ağdan `sunucu:8000`'e yönlendirir.
+- **Nasıl Denenir?**
+  ```powershell
+  # Proje kök dizininde (Docker Desktop açıkken):
+  docker compose up --build -d
+  # Ön yüz: http://localhost:8080  |  Swagger API: http://localhost:8000/docs
+
+  # Durdurmak için (kalıcı SQLite verisi korunur):
+  docker compose down
+
+  # Kalıcı veriyi de sıfırlamak için:
+  docker compose down -v
+  ```
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** `main` dalına her `push` ve `pull_request` işleminde arka uç `pytest -v` ve ön yüz `npm run build` (`tsc --noEmit && vite build`) otomatik olarak çalışır; sonuçlar GitHub deposundaki **Actions** sekmesinden izlenebilir.
+
 ### E3 — SQL ile Toplama ve Bileşik Kısıt
 
 - **SQL Toplama:** `GET /raporlar/aylik` ve `GET /raporlar/egilim` uç noktaları `sunucu/app/servisler.py` içinde `func.sum(Islem.tutar_kurus)` ve `group_by(...)` ile SQL sorgusunda toplama yapar.
@@ -149,4 +168,4 @@ npm run build
 
 ## Bilinen Eksikler
 
-- CSV içe/dışa aktarma (E4), tekrarlayan işlemler (E5) ve Docker Compose dağıtımı (E2) henüz eklenmemiştir; ilerleyen aşamalarda genişletilebilir.
+- CSV içe/dışa aktarma (E4) ve tekrarlayan işlemler (E5) henüz eklenmemiştir; ilerleyen aşamalarda genişletilebilir.
