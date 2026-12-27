@@ -59,6 +59,16 @@ class TokenCikti(BaseModel):
     token_type: str = "bearer"
 
 
+def kategori_adi_temizle(ad: str) -> str:
+    """Baş/sondaki ve aradaki fazla boşlukları tek boşluğa indirger."""
+    return " ".join(ad.strip().split())
+
+
+def kategori_adi_norm(ad: str) -> str:
+    """Türkçe büyük/küçük harf (İ/i, I/ı) duyarsız karşılaştırma anahtarı üretir."""
+    return kategori_adi_temizle(ad).replace("İ", "i").replace("I", "ı").lower()
+
+
 # --- Hesaplar ---
 
 
@@ -66,6 +76,14 @@ class HesapGirdi(TabanModel):
     ad: str = Field(min_length=1, max_length=100)
     tur: Literal["nakit", "banka", "kredi"]
     acilis_kurus: int = Field(default=0, ge=0)
+
+    @field_validator("ad")
+    @classmethod
+    def ad_bos_olamaz(cls, v: str) -> str:
+        temiz = kategori_adi_temizle(v)
+        if not temiz:
+            raise ValueError("Hesap adı boş olamaz")
+        return temiz
 
 
 class HesapCikti(TabanModel):
@@ -78,16 +96,6 @@ class HesapCikti(TabanModel):
 
 
 # --- Kategoriler ---
-
-
-def kategori_adi_temizle(ad: str) -> str:
-    """Baş/sondaki ve aradaki fazla boşlukları tek boşluğa indirger."""
-    return " ".join(ad.strip().split())
-
-
-def kategori_adi_norm(ad: str) -> str:
-    """Türkçe büyük/küçük harf (İ/i, I/ı) duyarsız karşılaştırma anahtarı üretir."""
-    return kategori_adi_temizle(ad).replace("İ", "i").replace("I", "ı").lower()
 
 
 class KategoriGirdi(TabanModel):

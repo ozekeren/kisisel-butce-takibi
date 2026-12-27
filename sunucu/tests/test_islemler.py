@@ -392,3 +392,80 @@ def test_islem_sayfalama_basliklari_ve_sinir_duzeltme(
         assert (
             client.get(f"/islemler?sayfa={gecersiz}", headers=ayse).status_code == 422
         )
+
+
+def test_ayni_isim_ve_turde_hesap_engellenir_409(client: TestClient, hazir_veriler):
+    ayse = hazir_veriler["ayse_baslik"]
+    mehmet = hazir_veriler["mehmet_baslik"]
+
+    ilk = client.post(
+        "/hesaplar",
+        json={"ad": "Vakıfbank", "tur": "banka", "acilisKurus": 10000},
+        headers=ayse,
+    )
+    assert ilk.status_code == 201
+    ilk_id = ilk.json()["id"]
+
+    # Aynı kullanıcıda aynı türde büyük/küçük harf, Türkçe I/ı ve boşluk farkıyla tekrar -> 409
+    for tekrar_ad in ("Vakıfbank", "VAKIFBANK", "vakıfbank", "  Vakıfbank  "):
+        assert (
+            client.post(
+                "/hesaplar",
+                json={"ad": tekrar_ad, "tur": "banka", "acilisKurus": 0},
+                headers=ayse,
+            ).status_code
+            == 409
+        )
+
+    # Boşluktan ibaret ad -> 422
+    assert (
+        client.post(
+            "/hesaplar",
+            json={"ad": "   ", "tur": "banka", "acilisKurus": 0},
+            headers=ayse,
+        ).status_code
+        == 422
+    )
+
+    # Aynı isim farklı hesap türünde (kredi) açılabilir -> 201
+    farkli_tur = client.post(
+        "/hesaplar",
+        json={"ad": "Vakıfbank", "tur": "kredi", "acilisKurus": 0},
+        headers=ayse,
+    )
+    assert farkli_tur.status_code == 201
+
+    # Farklı kullanıcı aynı isim ve türde hesap açabilir -> 201
+    assert (
+        client.post(
+            "/hesaplar",
+            json={"ad": "Vakıfbank", "tur": "banka", "acilisKurus": 0},
+            headers=mehmet,
+        ).status_code
+        == 201
+    )
+
+    # İkinci bir banka hesabı açıp adını ilk hesabın adına çevirme -> 409
+    ikinci = client.post(
+        "/hesaplar",
+        json={"ad": "Ziraat", "tur": "banka", "acilisKurus": 0},
+        headers=ayse,
+    ).json()
+    assert (
+        client.put(
+            f"/hesaplar/{ikinci['id']}",
+            json={"ad": "  vakıfbank ", "tur": "banka", "acilisKurus": 0},
+            headers=ayse,
+        ).status_code
+        == 409
+    )
+
+    # Hesabın kendi adını (harf değişikliğiyle bile) güncellemesi serbest -> 200
+    assert (
+        client.put(
+            f"/hesaplar/{ilk_id}",
+            json={"ad": "VAKIFBANK", "tur": "banka", "acilisKurus": 20000},
+            headers=ayse,
+        ).status_code
+        == 200
+    )

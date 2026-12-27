@@ -60,7 +60,7 @@ npm run dev
 ## Testler ve Derleme Doğrulaması
 
 ```powershell
-# Arka uç testleri (29 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap türü/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor/eğilim, bütçe)
+# Arka uç testleri (30 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap tekillik ve tür/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor/eğilim, bütçe)
 cd sunucu
 .\venv\Scripts\Activate.ps1
 pytest -v
@@ -88,7 +88,7 @@ npm run build
 | `POST` | `/auth/kayit` | Herkes | Yeni kullanıcı kaydı (`201`) |
 | `POST` | `/auth/token` | Herkes | OAuth2 form-encoded giriş (`200`) |
 | `GET` | `/auth/ben` | Girişli | Aktif kullanıcı profili |
-| `GET/POST` | `/hesaplar` | Kullanıcı | Kendi hesapları (güncel bakiyeli) / hesap ekle |
+| `GET/POST` | `/hesaplar` | Kullanıcı | Kendi hesapları (güncel bakiyeli) / hesap ekle (`409` aynı ad+tür) |
 | `GET/PUT/DELETE` | `/hesaplar/{hesap_id}` | Sahibi | Hesap detay/güncelle/sil (`404` başkası) |
 | `GET/POST` | `/kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / özel kategori ekle (`409` aynı ad+tür) |
 | `PUT/DELETE` | `/kategoriler/{kategori_id}` | Sahibi | Kişisel kategori düzenle/sil (`403` varsayılan, `404` başkası, `409` kullanımda/çakışma) |

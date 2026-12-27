@@ -247,10 +247,29 @@ class ButceServisi:
             islem_sayisi=islem_sayilari.get(hesap.id, 0),
         )
 
+    def _hesap_cakisma_denetle(
+        self, ad: str, tur: str, haric_id: int | None = None
+    ) -> None:
+        """Aynı kullanıcının aynı ad ve türde ikinci hesap açmasını/güncellemesini engeller."""
+        hedef = kategori_adi_norm(ad)
+        stmt = select(Hesap).where(
+            Hesap.kullanici_id == self.kullanici_id,
+            Hesap.tur == tur,
+        )
+        for mevcut in self.db.execute(stmt).scalars().all():
+            if haric_id is not None and mevcut.id == haric_id:
+                continue
+            if kategori_adi_norm(mevcut.ad) == hedef:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Bu isim ve türde bir hesabınız zaten var",
+                )
+
     def hesap_ekle(self, veri: HesapGirdi) -> HesapCikti:
+        self._hesap_cakisma_denetle(veri.ad, veri.tur)
         hesap = Hesap(
             kullanici_id=self.kullanici_id,
-            ad=veri.ad.strip(),
+            ad=veri.ad,
             tur=veri.tur,
             acilis_kurus=veri.acilis_kurus,
         )
@@ -297,7 +316,8 @@ class ButceServisi:
                 status_code=422,
                 detail="Nakit hesap bakiyesi negatife düşemez",
             )
-        hesap.ad = veri.ad.strip()
+        self._hesap_cakisma_denetle(veri.ad, veri.tur, haric_id=hesap.id)
+        hesap.ad = veri.ad
         hesap.tur = veri.tur
         hesap.acilis_kurus = veri.acilis_kurus
         self.db.commit()
