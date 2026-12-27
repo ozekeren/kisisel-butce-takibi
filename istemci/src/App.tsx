@@ -11,6 +11,7 @@ import { IslemlerSayfasi } from './sayfalar/IslemlerSayfasi';
 import { KategorilerSayfasi } from './sayfalar/KategorilerSayfasi';
 import { KayitSayfasi } from './sayfalar/KayitSayfasi';
 import { OzetSayfasi } from './sayfalar/OzetSayfasi';
+import { RaporlarSayfasi } from './sayfalar/RaporlarSayfasi';
 import { YonetimKategorilerSayfasi } from './sayfalar/YonetimKategorilerSayfasi';
 import { YonetimPaneli } from './sayfalar/YonetimPaneli';
 
@@ -102,6 +103,14 @@ export function App() {
               element={
                 <KorunanRota rol="kullanici">
                   <ButcelerSayfasi />
+                </KorunanRota>
+              }
+            />
+            <Route
+              path="/raporlar"
+              element={
+                <KorunanRota rol="kullanici">
+                  <RaporlarSayfasi />
                 </KorunanRota>
               }
             />

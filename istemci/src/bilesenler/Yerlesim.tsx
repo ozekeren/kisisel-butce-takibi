@@ -32,6 +32,7 @@ export function Yerlesim() {
                 <NavLink to="/hesaplar">Hesaplar</NavLink>
                 <NavLink to="/kategoriler">Kategoriler</NavLink>
                 <NavLink to="/butceler">Bütçeler</NavLink>
+                <NavLink to="/raporlar">Raporlar</NavLink>
               </>
             )}
           </nav>

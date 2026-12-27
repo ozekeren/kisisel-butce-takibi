@@ -193,3 +193,142 @@ def test_islem_guncelleme_ve_silme(client: TestClient, hazir_veriler):
     sil = client.delete(f"/islemler/{eklenen['id']}", headers=ayse)
     assert sil.status_code == 204
     assert client.get(f"/islemler/{eklenen['id']}", headers=ayse).status_code == 404
+
+
+def test_rapor_egilim_alti_ay_hesap_akisi_ve_izolasyon(
+    client: TestClient, hazir_veriler
+):
+    ayse = hazir_veriler["ayse_baslik"]
+    mehmet = hazir_veriler["mehmet_baslik"]
+
+    ayse_banka = client.post(
+        "/hesaplar",
+        json={"ad": "Ayşe Banka", "tur": "banka", "acilisKurus": 0},
+        headers=ayse,
+    ).json()
+    ayse_kart = client.post(
+        "/hesaplar",
+        json={"ad": "Ayşe Kart", "tur": "kredi", "acilisKurus": 0},
+        headers=ayse,
+    ).json()
+    mehmet_banka = client.post(
+        "/hesaplar",
+        json={"ad": "Mehmet Banka", "tur": "banka", "acilisKurus": 0},
+        headers=mehmet,
+    ).json()
+
+    # Ayşe Kasım 2026: +2000 TL, -600 TL
+    client.post(
+        "/islemler",
+        json={
+            "hesapId": ayse_banka["id"],
+            "kategoriId": hazir_veriler["burs_id"],
+            "tutarKurus": 200000,
+            "tarih": "2026-11-05",
+            "aciklama": "Kasım burs",
+        },
+        headers=ayse,
+    )
+    client.post(
+        "/islemler",
+        json={
+            "hesapId": ayse_kart["id"],
+            "kategoriId": hazir_veriler["market_id"],
+            "tutarKurus": 60000,
+            "tarih": "2026-11-12",
+            "aciklama": "Kasım market",
+        },
+        headers=ayse,
+    )
+    # Ayşe Aralık 2026: Banka +3000 / -500, Kart -1000
+    client.post(
+        "/islemler",
+        json={
+            "hesapId": ayse_banka["id"],
+            "kategoriId": hazir_veriler["burs_id"],
+            "tutarKurus": 300000,
+            "tarih": "2026-12-02",
+            "aciklama": "Aralık burs",
+        },
+        headers=ayse,
+    )
+    client.post(
+        "/islemler",
+        json={
+            "hesapId": ayse_banka["id"],
+            "kategoriId": hazir_veriler["ulasim_id"],
+            "tutarKurus": 50000,
+            "tarih": "2026-12-08",
+            "aciklama": "Aralık ulaşım",
+        },
+        headers=ayse,
+    )
+    client.post(
+        "/islemler",
+        json={
+            "hesapId": ayse_kart["id"],
+            "kategoriId": hazir_veriler["market_id"],
+            "tutarKurus": 100000,
+            "tarih": "2026-12-15",
+            "aciklama": "Aralık market",
+        },
+        headers=ayse,
+    )
+    # Mehmet Aralık 2026: Ayşe'nin raporuna kesinlikle karışmamalı
+    client.post(
+        "/islemler",
+        json={
+            "hesapId": mehmet_banka["id"],
+            "kategoriId": hazir_veriler["market_id"],
+            "tutarKurus": 888800,
+            "tarih": "2026-12-10",
+            "aciklama": "Mehmet gider",
+        },
+        headers=mehmet,
+    )
+
+    cevap = client.get("/raporlar/egilim?ay=2026-12", headers=ayse)
+    assert cevap.status_code == 200
+    veri = cevap.json()
+    assert veri["ay"] == "2026-12"
+    assert veri["oncekiAy"] == "2026-11"
+    assert veri["oncekiGelirKurus"] == 200000
+    assert veri["oncekiGiderKurus"] == 60000
+    assert veri["oncekiNetKurus"] == 140000
+
+    seri = veri["aylikSeri"]
+    assert len(seri) == 6
+    assert [s["ay"] for s in seri] == [
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+    ]
+    assert seri[0]["toplamGelirKurus"] == 0
+    assert seri[4]["toplamGelirKurus"] == 200000
+    assert seri[4]["toplamGiderKurus"] == 60000
+    assert seri[5]["toplamGelirKurus"] == 300000
+    assert seri[5]["toplamGiderKurus"] == 150000
+    assert seri[5]["netKurus"] == 150000
+
+    akislar = {h["hesapAdi"]: h for h in veri["hesapAkislari"]}
+    assert set(akislar.keys()) == {"Ayşe Banka", "Ayşe Kart"}
+    assert akislar["Ayşe Banka"]["gelirKurus"] == 300000
+    assert akislar["Ayşe Banka"]["giderKurus"] == 50000
+    assert akislar["Ayşe Banka"]["netKurus"] == 250000
+    assert akislar["Ayşe Kart"]["gelirKurus"] == 0
+    assert akislar["Ayşe Kart"]["giderKurus"] == 100000
+    assert akislar["Ayşe Kart"]["netKurus"] == -100000
+
+    # Geçersiz ay veya aySayisi -> 422
+    assert client.get("/raporlar/egilim?ay=2026-1", headers=ayse).status_code == 422
+    assert (
+        client.get("/raporlar/egilim?ay=2026-12&aySayisi=1", headers=ayse).status_code
+        == 422
+    )
+    assert (
+        client.get("/raporlar/egilim?ay=2026-12&aySayisi=13", headers=ayse).status_code
+        == 422
+    )

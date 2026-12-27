@@ -104,6 +104,7 @@ def test_yonetici_kullanici_rotalarina_erisemez_403(
     assert client.get("/islemler", headers=admin).status_code == 403
     assert client.get("/butceler", headers=admin).status_code == 403
     assert client.get("/raporlar/aylik?ay=2026-12", headers=admin).status_code == 403
+    assert client.get("/raporlar/egilim?ay=2026-12", headers=admin).status_code == 403
 
 
 def test_yonetici_varsayilan_kategori_siler_ve_kullanimdakini_silemez_409(

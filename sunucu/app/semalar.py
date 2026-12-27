@@ -192,6 +192,32 @@ class AylikRaporCikti(TabanModel):
     butce_durumlari: list[ButceDurumuCikti]
 
 
+class AylikEgilimSatiriCikti(TabanModel):
+    ay: str
+    toplam_gelir_kurus: int
+    toplam_gider_kurus: int
+    net_kurus: int
+
+
+class HesapAkisCikti(TabanModel):
+    hesap_id: int
+    hesap_adi: str
+    hesap_turu: str
+    gelir_kurus: int
+    gider_kurus: int
+    net_kurus: int
+
+
+class RaporEgilimCikti(TabanModel):
+    ay: str
+    onceki_ay: str
+    onceki_gelir_kurus: int
+    onceki_gider_kurus: int
+    onceki_net_kurus: int
+    aylik_seri: list[AylikEgilimSatiriCikti]
+    hesap_akislari: list[HesapAkisCikti]
+
+
 # --- Yönetim ---
 
 

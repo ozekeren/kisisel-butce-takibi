@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session, joinedload
 from app.guvenlik import kullanici_gerekli
 from app.modeller import Butce, Hesap, Islem, Kategori, Kullanici
 from app.semalar import (
+    AylikEgilimSatiriCikti,
     AylikRaporCikti,
     ButceCikti,
     ButceDurumuCikti,
     ButceGirdi,
     ButceGuncelleGirdi,
+    HesapAkisCikti,
     HesapCikti,
     HesapGirdi,
     IslemCikti,
@@ -22,6 +24,7 @@ from app.semalar import (
     KategoriCikti,
     KategoriGirdi,
     KategoriHarcamaCikti,
+    RaporEgilimCikti,
     kategori_adi_norm,
 )
 from app.veritabani import get_db
@@ -42,6 +45,15 @@ def ay_dogrula(ay: str) -> str:
             detail="Ay biçimi YYYY-AA olmalıdır (ör. 2026-11)",
         ) from None
     return ay
+
+
+def _ay_kaydir(ay: str, fark: int) -> str:
+    """YYYY-AA biçimindeki ayı verilen ay sayısı kadar ileri veya geri kaydırır."""
+    yil = int(ay[:4])
+    ay_no = int(ay[5:])
+    toplam_ay = yil * 12 + (ay_no - 1) + fark
+    yeni_yil, yeni_ay_idx = divmod(toplam_ay, 12)
+    return f"{yeni_yil:04d}-{yeni_ay_idx + 1:02d}"
 
 
 def tarih_dogrula(tarih: str, alan_adi: str = "tarih") -> str:
@@ -747,6 +759,106 @@ class ButceServisi:
             net_kurus=toplam_gelir - toplam_gider,
             kategori_harcamalari=kategori_harcamalari,
             butce_durumlari=butce_durumlari,
+        )
+
+    def rapor_egilim(self, ay: str, ay_sayisi: int = 6) -> RaporEgilimCikti:
+        ay_dogrula(ay)
+        aylar = [_ay_kaydir(ay, -(ay_sayisi - 1 - i)) for i in range(ay_sayisi)]
+        onceki_ay = _ay_kaydir(ay, -1)
+        baslangic = f"{aylar[0]}-01"
+        bitis = f"{ay}-31"
+
+        ay_kolonu = func.substr(Islem.tarih, 1, 7)
+        seri_stmt = (
+            select(
+                ay_kolonu.label("ay"),
+                Kategori.tur,
+                func.sum(Islem.tutar_kurus).label("toplam"),
+            )
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .where(
+                Islem.kullanici_id == self.kullanici_id,
+                Islem.tarih >= baslangic,
+                Islem.tarih <= bitis,
+            )
+            .group_by(ay_kolonu, Kategori.tur)
+        )
+
+        ay_haritasi: dict[str, list[int]] = {a: [0, 0] for a in aylar}
+        for satir_ay, kat_tur, toplam in self.db.execute(seri_stmt).all():
+            if satir_ay not in ay_haritasi:
+                continue
+            tutar = int(toplam or 0)
+            if kat_tur == "gelir":
+                ay_haritasi[satir_ay][0] += tutar
+            else:
+                ay_haritasi[satir_ay][1] += tutar
+
+        aylik_seri = [
+            AylikEgilimSatiriCikti(
+                ay=a,
+                toplam_gelir_kurus=ay_haritasi[a][0],
+                toplam_gider_kurus=ay_haritasi[a][1],
+                net_kurus=ay_haritasi[a][0] - ay_haritasi[a][1],
+            )
+            for a in aylar
+        ]
+
+        onceki_gelir, onceki_gider = ay_haritasi.get(onceki_ay, [0, 0])
+
+        akis_stmt = (
+            select(
+                Hesap.id,
+                Hesap.ad,
+                Hesap.tur,
+                Kategori.tur,
+                func.sum(Islem.tutar_kurus).label("toplam"),
+            )
+            .join(Hesap, Islem.hesap_id == Hesap.id)
+            .join(Kategori, Islem.kategori_id == Kategori.id)
+            .where(
+                Islem.kullanici_id == self.kullanici_id,
+                Islem.tarih >= f"{ay}-01",
+                Islem.tarih <= f"{ay}-31",
+            )
+            .group_by(Hesap.id, Hesap.ad, Hesap.tur, Kategori.tur)
+        )
+
+        hesap_haritasi: dict[int, tuple[str, str, int, int]] = {}
+        for h_id, h_ad, h_tur, kat_tur, toplam in self.db.execute(akis_stmt).all():
+            tutar = int(toplam or 0)
+            eski_ad, eski_tur, eski_gelir, eski_gider = hesap_haritasi.get(
+                h_id, (h_ad, h_tur, 0, 0)
+            )
+            if kat_tur == "gelir":
+                eski_gelir += tutar
+            else:
+                eski_gider += tutar
+            hesap_haritasi[h_id] = (eski_ad, eski_tur, eski_gelir, eski_gider)
+
+        hesap_akislari = [
+            HesapAkisCikti(
+                hesap_id=h_id,
+                hesap_adi=h_ad,
+                hesap_turu=h_tur,
+                gelir_kurus=gelir,
+                gider_kurus=gider,
+                net_kurus=gelir - gider,
+            )
+            for h_id, (h_ad, h_tur, gelir, gider) in sorted(
+                hesap_haritasi.items(),
+                key=lambda item: (-(item[1][2] + item[1][3]), item[0]),
+            )
+        ]
+
+        return RaporEgilimCikti(
+            ay=ay,
+            onceki_ay=onceki_ay,
+            onceki_gelir_kurus=onceki_gelir,
+            onceki_gider_kurus=onceki_gider,
+            onceki_net_kurus=onceki_gelir - onceki_gider,
+            aylik_seri=aylik_seri,
+            hesap_akislari=hesap_akislari,
         )
 
 

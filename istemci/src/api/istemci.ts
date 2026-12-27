@@ -67,6 +67,32 @@ export interface AylikRapor {
   butceDurumlari: ButceDurumu[];
 }
 
+export interface AylikEgilimSatiri {
+  ay: string;
+  toplamGelirKurus: number;
+  toplamGiderKurus: number;
+  netKurus: number;
+}
+
+export interface HesapAkis {
+  hesapId: number;
+  hesapAdi: string;
+  hesapTuru: 'nakit' | 'banka' | 'kredi';
+  gelirKurus: number;
+  giderKurus: number;
+  netKurus: number;
+}
+
+export interface RaporEgilim {
+  ay: string;
+  oncekiAy: string;
+  oncekiGelirKurus: number;
+  oncekiGiderKurus: number;
+  oncekiNetKurus: number;
+  aylikSeri: AylikEgilimSatiri[];
+  hesapAkislari: HesapAkis[];
+}
+
 export interface AylikIslemSayisi {
   ay: string;
   islemSayisi: number;

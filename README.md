@@ -60,7 +60,7 @@ npm run dev
 ## Testler ve Derleme Doğrulaması
 
 ```powershell
-# Arka uç testleri (28 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap türü/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor, bütçe)
+# Arka uç testleri (29 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap türü/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor/eğilim, bütçe)
 cd sunucu
 .\venv\Scripts\Activate.ps1
 pytest -v
@@ -97,6 +97,7 @@ npm run build
 | `GET/POST` | `/butceler` | Kullanıcı | Aylık bütçe listele / ekle (`409` çift bütçe) |
 | `GET/PUT/DELETE` | `/butceler/{butce_id}` | Sahibi | Bütçe detay/güncelle/sil (`404` başkası) |
 | `GET` | `/raporlar/aylik?ay=YYYY-AA` | Kullanıcı | Aylık gelir/gider/net, kategori dağılımı ve bütçe doluluğu |
+| `GET` | `/raporlar/egilim?ay=YYYY-AA&aySayisi=6` | Kullanıcı | Son `N` aylık gelir/gider eğilimi, önceki ay kıyaslaması ve hesap bazlı nakit akışı |
 | `GET/POST/PUT/DELETE` | `/yonetim/kategoriler` | Yönetici | Varsayılan kategori yönetimi (`403` normal kullanıcı; kullanımdaki kategori silinemez `409`) |
 | `GET` | `/yonetim/ozet` | Yönetici | Anonim sistem özeti, son 6 aylık işlem adetleri ve varsayılan kategori dağılımı (kişisel veri dönmez) |
 
@@ -112,6 +113,7 @@ npm run build
 | `/hesaplar`, `/hesaplar/:id` | Hesaplar ve Hesap Düzenleme | Kullanıcı |
 | `/kategoriler` | Varsayılan ve Kişisel Kategoriler | Kullanıcı |
 | `/butceler` | Aylık Bütçeler (`?ay=YYYY-AA`) | Kullanıcı |
+| `/raporlar` | Aylık Raporlar ve 6 Aylık Eğilim Analizi (`?ay=YYYY-AA`) | Kullanıcı |
 | `/yonetim` | Yönetim Genel Bakış (istatistik kartları, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
 | `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, düzenle, sil, ara, tür filtresi) | Yönetici |
 

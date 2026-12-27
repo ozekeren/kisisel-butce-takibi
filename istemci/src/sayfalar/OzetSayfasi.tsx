@@ -2,30 +2,21 @@ import { Link, useSearchParams } from 'react-router';
 import {
   istekGonder,
   type AylikRapor,
+  type Hesap,
   type Islem,
 } from '../api/istemci';
 import { ButceCubugu } from '../bilesenler/ButceCubugu';
 import { useAuth } from '../context/AuthContext';
 import { useYukle } from '../hooks/useYukle';
-import { buAy, tlBicimle } from '../yardimcilar/para';
+import { aySonGunu, buAy, tlBicimle } from '../yardimcilar/para';
 
 const OZET_ISLEM_SAYISI = 5;
 
-function aySonGunu(ay: string): string {
-  const [yilStr, ayStr] = ay.split('-');
-  const yil = Number(yilStr);
-  const ayNo = Number(ayStr);
-  if (
-    !Number.isInteger(yil) ||
-    !Number.isInteger(ayNo) ||
-    ayNo < 1 ||
-    ayNo > 12
-  ) {
-    return `${ay}-28`;
-  }
-  const sonGun = new Date(yil, ayNo, 0).getDate();
-  return `${ay}-${String(sonGun).padStart(2, '0')}`;
-}
+const HESAP_TURU_ETIKET: Record<Hesap['tur'], string> = {
+  nakit: 'Nakit',
+  banka: 'Banka',
+  kredi: 'Kredi',
+};
 
 export function OzetSayfasi() {
   const { token } = useAuth();
@@ -41,6 +32,11 @@ export function OzetSayfasi() {
       });
     },
     [token, ay],
+  );
+
+  const hesaplarDurum = useYukle<Hesap[]>(
+    (signal) => istekGonder<Hesap[]>('/hesaplar', { token, signal }),
+    [token],
   );
 
   const sonIslemlerDurum = useYukle<Islem[]>(
@@ -60,6 +56,11 @@ export function OzetSayfasi() {
   );
 
   const sonIslemler = sonIslemlerDurum.veri ?? [];
+  const hesaplar = hesaplarDurum.veri ?? [];
+  const toplamBakiyeKurus = hesaplar.reduce(
+    (toplam, h) => toplam + h.guncelBakiyeKurus,
+    0,
+  );
 
   return (
     <div className="sayfa-yigin">
@@ -115,14 +116,35 @@ export function OzetSayfasi() {
                 {tlBicimle(veri.netKurus)}
               </strong>
             </article>
+            <article className="kart ozet-kart bakiye-kenar">
+              <span className="ozet-etiket">Toplam Bakiye</span>
+              <strong
+                className={`ozet-deger ${
+                  hesaplarDurum.yukleniyor || hesaplarDurum.hata
+                    ? ''
+                    : toplamBakiyeKurus < 0
+                      ? 'gider-renk'
+                      : ''
+                }`}
+              >
+                {hesaplarDurum.yukleniyor || hesaplarDurum.hata
+                  ? '—'
+                  : tlBicimle(toplamBakiyeKurus)}
+              </strong>
+            </article>
           </div>
 
           <section className="kart">
             <div className="kart-baslik">
               <h2>Bütçeler ({veri.ay})</h2>
-              <Link to="/butceler" className="kucuk-link">
-                Bütçeleri Yönet
-              </Link>
+              <div className="kart-baslik-eylemler">
+                <Link to={`/raporlar?ay=${veri.ay}`} className="kucuk-link">
+                  Detaylı Rapor
+                </Link>
+                <Link to={`/butceler?ay=${veri.ay}`} className="kucuk-link">
+                  Bütçeleri Yönet
+                </Link>
+              </div>
             </div>
             {veri.butceDurumlari.length === 0 ? (
               <p className="bos-durum">
@@ -212,38 +234,54 @@ export function OzetSayfasi() {
             </section>
 
             <section className="kart">
-              <h2>Kategori Dağılımı</h2>
-              {veri.kategoriHarcamalari.length === 0 ? (
-                <p className="bos-durum">
-                  Bu ay için kayıtlı gelir veya gider işlemi bulunmuyor.
+              <div className="kart-baslik">
+                <h2>Hesaplarım</h2>
+                <Link to="/hesaplar" className="kucuk-link">
+                  Hesapları Yönet
+                </Link>
+              </div>
+
+              {hesaplarDurum.yukleniyor && (
+                <p className="bilgi-kutu">Hesaplar yükleniyor...</p>
+              )}
+              {hesaplarDurum.hata && (
+                <p className="hata-kutu" role="alert">
+                  {hesaplarDurum.hata}
                 </p>
-              ) : (
-                <div className="tablo-kapsayici">
-                  <table className="tablo tablo-kompakt">
-                    <thead>
-                      <tr>
-                        <th>Kategori</th>
-                        <th>Tür</th>
-                        <th className="saga-hizali">Toplam</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {veri.kategoriHarcamalari.map((k) => (
-                        <tr key={k.kategoriId}>
-                          <td>{k.kategoriAdi}</td>
-                          <td>
-                            <span className={`tur-etiket ${k.tur}`}>
-                              {k.tur === 'gelir' ? 'Gelir' : 'Gider'}
+              )}
+              {!hesaplarDurum.yukleniyor && !hesaplarDurum.hata && (
+                <>
+                  {hesaplar.length === 0 ? (
+                    <p className="bos-durum">
+                      Henüz tanımlı hesabınız bulunmuyor.
+                    </p>
+                  ) : (
+                    <ul className="hesap-ozet-liste">
+                      {hesaplar.map((h) => (
+                        <li key={h.id} className="hesap-ozet-satir">
+                          <div className="hesap-ozet-bilgi">
+                            <Link
+                              to={`/hesaplar/${h.id}`}
+                              className="pay-link"
+                            >
+                              {h.ad}
+                            </Link>
+                            <span className="rozet">
+                              {HESAP_TURU_ETIKET[h.tur]}
                             </span>
-                          </td>
-                          <td className="saga-hizali tek-satir">
-                            {tlBicimle(k.toplamKurus)}
-                          </td>
-                        </tr>
+                          </div>
+                          <strong
+                            className={`tek-satir ${
+                              h.guncelBakiyeKurus < 0 ? 'gider-renk' : ''
+                            }`}
+                          >
+                            {tlBicimle(h.guncelBakiyeKurus)}
+                          </strong>
+                        </li>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    </ul>
+                  )}
+                </>
               )}
             </section>
           </div>

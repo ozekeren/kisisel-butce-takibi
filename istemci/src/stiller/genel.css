@@ -207,6 +207,10 @@ a:hover {
   border-left: 4px solid var(--birincil);
 }
 
+.bakiye-kenar {
+  border-left: 4px solid #6366f1;
+}
+
 .gelir-renk {
   color: var(--gelir);
 }
@@ -673,4 +677,275 @@ button:disabled {
 
 .hata-kapat:hover {
   background: rgba(153, 27, 27, 0.1);
+}
+
+/* Raporlar ve Analitik (Düz CSS) */
+.kart-baslik-eylemler {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.donem-gezgini {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.donem-ok {
+  padding: 0.5rem 0.75rem;
+  line-height: 1.1;
+}
+
+.degisim-etiket {
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.degisim-olumlu {
+  color: var(--gelir);
+}
+
+.degisim-olumsuz {
+  color: var(--gider);
+}
+
+.degisim-notr {
+  color: var(--alt-metin);
+}
+
+.grafik-lejant {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--alt-metin);
+}
+
+.lejant-oge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.lejant-nokta {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.lejant-nokta.gelir {
+  background: var(--gelir);
+}
+
+.lejant-nokta.gider {
+  background: var(--gider);
+}
+
+.egilim-izgara {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.65rem;
+  align-items: end;
+}
+
+@media (max-width: 640px) {
+  .egilim-izgara {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.egilim-sutun {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.4rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: #f8fafc;
+  color: var(--metin);
+  font-weight: 400;
+  width: 100%;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.egilim-sutun:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.egilim-sutun.aktif {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.egilim-net {
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.egilim-sifir {
+  color: var(--alt-metin);
+}
+
+.egilim-cift-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 140px;
+}
+
+.egilim-bar-kapsayici {
+  width: 22px;
+  height: 100%;
+  background: #e2e8f0;
+  border-radius: 5px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.egilim-bar {
+  width: 100%;
+  border-radius: 5px 5px 0 0;
+  transition: height 0.25s ease;
+}
+
+.egilim-bar.gelir {
+  background: var(--gelir);
+}
+
+.egilim-bar.gider {
+  background: var(--gider);
+}
+
+.egilim-etiket {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--alt-metin);
+  white-space: nowrap;
+}
+
+.egilim-sutun.aktif .egilim-etiket {
+  color: var(--birincil);
+  font-weight: 600;
+}
+
+.egilim-not {
+  margin-top: 0.75rem;
+  font-size: 0.84rem;
+}
+
+.pay-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.pay-satir {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pay-ust {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+}
+
+.pay-link {
+  color: var(--metin);
+  font-weight: 500;
+}
+
+.pay-link:hover {
+  color: var(--birincil);
+  text-decoration: underline;
+}
+
+.pay-yuzde {
+  font-size: 0.82rem;
+  color: var(--alt-metin);
+}
+
+.pay-cubuk {
+  width: 100%;
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.pay-dolu {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.pay-dolu.gelir {
+  background: var(--gelir);
+}
+
+.pay-dolu.gider {
+  background: var(--gider);
+}
+
+.durum-etiket {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.durum-etiket.normal {
+  background: #dcfce7;
+  color: var(--gelir);
+}
+
+.durum-etiket.uyari {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.durum-etiket.asildi {
+  background: #fee2e2;
+  color: var(--gider);
+}
+
+.hesap-ozet-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hesap-ozet-satir {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.25rem;
+  border-bottom: 1px solid var(--sinir);
+}
+
+.hesap-ozet-satir:last-child {
+  border-bottom: none;
+}
+
+.hesap-ozet-bilgi {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
 }
