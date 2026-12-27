@@ -60,7 +60,7 @@ npm run dev
 ## Testler ve Derleme Doğrulaması
 
 ```powershell
-# Arka uç testleri (27 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap türü/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor, bütçe)
+# Arka uç testleri (28 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap türü/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor, bütçe)
 cd sunucu
 .\venv\Scripts\Activate.ps1
 pytest -v

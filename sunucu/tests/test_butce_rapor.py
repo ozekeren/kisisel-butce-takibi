@@ -36,6 +36,40 @@ def test_gelir_kategorisine_butce_422(client: TestClient, hazir_veriler):
     assert cevap.status_code == 422
 
 
+def test_sifir_ve_negatif_butce_siniri_422(client: TestClient, hazir_veriler):
+    ayse = hazir_veriler["ayse_baslik"]
+
+    for gecersiz in (0, -5000):
+        cevap = client.post(
+            "/butceler",
+            json={
+                "kategoriId": hazir_veriler["market_id"],
+                "ay": "2026-11",
+                "sinirKurus": gecersiz,
+            },
+            headers=ayse,
+        )
+        assert cevap.status_code == 422
+
+    butce = client.post(
+        "/butceler",
+        json={
+            "kategoriId": hazir_veriler["market_id"],
+            "ay": "2026-11",
+            "sinirKurus": 100000,
+        },
+        headers=ayse,
+    ).json()
+
+    for gecersiz in (0, -1):
+        guncelle = client.put(
+            f"/butceler/{butce['id']}",
+            json={"sinirKurus": gecersiz},
+            headers=ayse,
+        )
+        assert guncelle.status_code == 422
+
+
 def test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar(
     client: TestClient, hazir_veriler
 ):
