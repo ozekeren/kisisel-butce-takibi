@@ -1,171 +1,258 @@
-# Kişisel Bütçe Takibi (IST4017 — Proje 5)
+# Kişisel Bütçe Takibi
 
-Kullanıcıların kendi nakit/banka/kredi hesaplarını tanımlayıp gelir ve giderlerini kategorilere göre takip edebildiği, kategori başına aylık bütçe sınırı koyup doluluk oranlarını izleyebildiği kişisel finans web uygulamasıdır.
+IST4017 Web Programlama 2026–2027 Güz dönem projesi, Proje 5.
 
-Verinin tamamı kişiseldir: bir kullanıcı başka bir kullanıcının tek bir kaydını bile göremez, değiştiremez veya silemez (tüm yabancı erişimler bilgi sızdırmamak için `404` döndürür). Yönetici rolü yalnızca varsayılan kategorileri yönetir ve anonim sistem istatistiklerini görüntüler.
+Kullanıcıların kendi nakit, banka ve kredi hesaplarını tanımlayıp gelir ve giderlerini kategorilere göre kaydedebildiği, kategori başına aylık bütçe sınırı koyup doluluk oranlarını ve 6 aylık nakit akışı eğilimini izleyebildiği kişisel finans web uygulamasıdır. Harcama bütçe sınırının %80'ine ulaşınca çubuk turuncuya, %100'üne ulaşınca kırmızıya döner.
 
-## Teknoloji Yığını ve Araç Sürümleri
+Verinin tamamı kişiseldir: bir kullanıcı başka bir kullanıcının tek bir kaydını bile göremez, değiştiremez veya silemez. Yönetici rolü yalnızca varsayılan kategorileri yönetir ve anonim sistem istatistiklerini görüntüler.
 
-- **Ön yüz:** React 19, TypeScript 5.8, Vite 6, `react-router` 7, düz CSS (Flexbox & Grid)
-- **Arka uç:** Python 3.12+, FastAPI, Pydantic 2 (`to_camel`), SQLAlchemy 2 (`select()`), SQLite
-- **Kimlik doğrulama:** `bcrypt`, `PyJWT`, OAuth2 Password akışı, `pydantic-settings`
-- **Test:** `pytest` + FastAPI `TestClient`, `npx tsc --noEmit`
-- **Çalışma ortamı:** Node.js 24 LTS (en az 22), npm, Python `venv`
+| Katman | Teknoloji |
+| :--- | :--- |
+| Ön yüz (`istemci/`) | React 19, TypeScript 5.8, React Router 7, Vite 6, düz CSS (Flexbox & Grid) |
+| Arka uç (`sunucu/`) | Python 3.12+, FastAPI, Pydantic 2 (`to_camel`), SQLAlchemy 2 (`select()`), SQLite |
+| Kimlik doğrulama | `bcrypt`, `PyJWT`, OAuth2 Password akışı, `pydantic-settings` |
+| Test ve dağıtım | `pytest` + `TestClient`, `tsc`, Docker Compose, Nginx, GitHub Actions |
+
+## Deneme hesapları
+
+| Rol | Kullanıcı adı | Şifre | Ne yapabilir? |
+| :--- | :--- | :--- | :--- |
+| Yönetici | `admin` | `Admin123!` | Varsayılan kategorileri yönetir, anonim sistem özetini görür |
+| Kullanıcı | `ayse` | `Ayse123!` | Kendi hesap, kategori, işlem, bütçe ve raporlarını yönetir (3 aylık örnek veri) |
+| Kullanıcı | `mehmet` | `Mehmet123!` | İkinci standart kullanıcı; sahiplik (`404`) ve rapor izolasyonu denemeleri için |
+
+Yönetici, kullanıcıların kişisel işlemlerini ve hesaplarını göremez; bu bilinçli bir gizlilik kararıdır.
 
 ## Kurulum
 
-### 1. Arka Uç (`sunucu/`)
+Önce depoyu indirin:
+
+```bash
+git clone https://github.com/ozekeren/kisisel-butce-takibi.git
+cd kisisel-butce-takibi
+```
+
+Ardından aşağıdaki iki yoldan birini seçin. İki yol da arka uç için `8000` portunu kullandığından aynı anda çalıştırmayın.
+
+### Yol 1: Docker ile
+
+Gereken: Docker Desktop (ya da Docker Engine ve Compose eklentisi).
+
+1. *(İsteğe bağlı ama önerilen)* Depo kökünde rastgele bir `SECRET_KEY` içeren `.env` dosyası oluşturun.
+
+   Windows (PowerShell):
+
+   ```powershell
+   "SECRET_KEY=$([guid]::NewGuid().ToString('N'))" | Out-File .env -Encoding ascii
+   ```
+
+   macOS / Linux:
+
+   ```bash
+   echo "SECRET_KEY=$(openssl rand -hex 32)" > .env
+   ```
+
+2. Uygulamayı başlatın. Demo tohum verisi ilk açılışta kendiliğinden yüklenir:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Ön yüz <http://localhost:8080>, etkileşimli API dokümanı (Swagger) <http://localhost:8000/docs> adresinde açılır.
+
+Durdurmak için `docker compose stop`, konteynerleri silip SQLite verisini korumak için `docker compose down`, veritabanı hacmiyle birlikte tamamen sıfırlamak için `docker compose down -v` kullanın.
+
+### Yol 2: Python ve Node ile
+
+Gereken: Python 3.12 veya üstü, Node.js 24 LTS (en az Node 22). İki terminal açık kalır.
+
+**1. terminal – sunucu** (depo kökünden başlayın)
+
+Windows (PowerShell):
 
 ```powershell
 cd sunucu
 python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.\venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env
+# .env içindeki SECRET_KEY değerini en az 32 karakterlik rastgele bir anahtarla değiştirin
+.\venv\Scripts\python -m app.tohum
+.\venv\Scripts\python -m uvicorn app.main:app --reload
 ```
 
-`.env` dosyasındaki `SECRET_KEY` değerini en az 32 karakterlik rastgele bir anahtarla değiştirin.
+macOS / Linux:
 
-### 2. Tohum Verisi Yükleme
-
-```powershell
-# sunucu/ dizininde, sanal ortam aktifken:
-python -m app.tohum
-```
-
-### 3. Ön Yüz (`istemci/`)
-
-```powershell
-cd istemci
-npm install
-```
-
-## Çalıştırma
-
-İki ayrı terminalde arka ucu ve ön yüzü başlatın:
-
-```powershell
-# Terminal 1 — Arka uç (http://localhost:8000, Swagger: http://localhost:8000/docs)
+```bash
 cd sunucu
-.\venv\Scripts\Activate.ps1
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+echo "SECRET_KEY=$(openssl rand -hex 32)" > .env
+python -m app.tohum
 uvicorn app.main:app --reload
 ```
 
-```powershell
-# Terminal 2 — Ön yüz (http://localhost:5173)
+API <http://localhost:8000>, etkileşimli dokümanı <http://localhost:8000/docs> adresinde açılır.
+
+**2. terminal – istemci** (depo kökünden başlayın)
+
+```bash
 cd istemci
+npm ci
 npm run dev
 ```
 
-## Testler ve Derleme Doğrulaması
+Uygulama <http://localhost:5173> adresinde açılır.
+
+`SECRET_KEY` dışındaki ortam değişkenleri isteğe bağlıdır; tamamı [`sunucu/.env.example`](sunucu/.env.example) dosyasındadır. Tohum betiği (`python -m app.tohum`) yeniden çalıştırılabilir, mevcut kayıtları çoğaltmaz.
+
+### Sorun çıkarsa
+
+- **`8000` portu zaten kullanımda:** Docker sürümü çalışıyorken yerel `uvicorn` başlatmaya çalışıyorsanız çakışma olur; önce `docker compose stop` ile Docker'ı durdurun.
+- **`venv\Scripts` klasörü oluşmadı (Windows):** `python` komutu farklı bir dağıtımı (ör. MSYS2) açıyor olabilir. python.org sürümünün tam yoluyla oluşturun; örneğin:
+  `& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv venv`
+- **Girişte `429` geldi:** Aynı IP'den bir dakika içinde 10'dan fazla giriş isteği gönderilmiştir (başarılı girişler de sayılır). Bir dakika bekleyin veya yanıtın `Retry-After` başlığındaki süre kadar bekleyip tekrar deneyin.
+- **Docker'da yerel hesabım görünmüyor:** Docker konteyneri yerel `sunucu/butce.db` dosyasını değil, kendi kalıcı `butce_veri` hacmini kullanır ve temiz tohum hesaplarıyla (`admin`, `ayse`, `mehmet`) başlar.
+
+## Testler ve derleme doğrulaması
+
+`sunucu` klasöründe arka uç testleri:
 
 ```powershell
-# Arka uç testleri (33 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap tekillik ve tür/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor/eğilim, bütçe, E1 hız sınırı 429/güvenlik başlıkları/kaskad hesap silme)
-cd sunucu
-.\venv\Scripts\Activate.ps1
-pytest -v
+.\venv\Scripts\python -m pytest -v
 ```
 
-```powershell
-# Ön yüz tip kontrolü ve üretim derlemesi
-cd istemci
-npx tsc --noEmit
+macOS / Linux'ta sanal ortam aktifken `pytest -v`. **33 test** vardır (auth, çift yönlü rol `403`, iki kullanıcılı sahiplik `404`, nakit bakiye `422`, hesap tekillik ve tür/açılış kilidi `409`, kategori tekillik/düzenleme/silme `409`, sayfalama başlıkları, aylık rapor ve 6 aylık eğilim, bütçe tekilliği `409`, `E1` hız sınırı `429` / güvenlik başlıkları / kaskad hesap silme). Testler bellek içi SQLite kullanır; yerel `butce.db` dosyasına dokunmaz.
+
+`istemci` klasöründe tip denetimi ve üretim derlemesi:
+
+```bash
 npm run build
 ```
 
-## Deneme Hesapları (`python -m app.tohum`)
-
-| Rol | Kullanıcı Adı | Şifre | Açıklama |
-| :--- | :--- | :--- | :--- |
-| `yonetici` | `admin` | `Admin123!` | Varsayılan kategorileri yönetir, anonim özeti görür |
-| `kullanici` | `ayse` | `Ayse123!` | Örnek hesaplar, işlemler ve %85 (turuncu) / %105 (kırmızı) bütçe çubukları |
-| `kullanici` | `mehmet` | `Mehmet123!` | İkinci kullanıcı — sahiplik ve rapor izolasyonunu test etmek için |
-
 ## REST Uç Noktası Özeti
 
-| Metot | Yol | Erişim | Açıklama |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/auth/kayit` | Herkes | Yeni kullanıcı kaydı (`201`) |
-| `POST` | `/auth/token` | Herkes | OAuth2 form-encoded giriş (`200`, hız sınırı aşımda `429`) |
-| `GET` | `/auth/ben` | Girişli | Aktif kullanıcı profili |
-| `DELETE` | `/auth/ben` | Kullanıcı | Şifre onayıyla kullanıcı hesabını ve tüm ilişkili verilerini sil (`204`, yönetici `403`, yanlış şifre `401`) |
-| `GET/POST` | `/hesaplar` | Kullanıcı | Kendi hesapları (güncel bakiyeli) / hesap ekle (`409` aynı ad+tür) |
-| `GET/PUT/DELETE` | `/hesaplar/{hesap_id}` | Sahibi | Hesap detay/güncelle/sil (`404` başkası) |
-| `GET/POST` | `/kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / özel kategori ekle (`409` aynı ad+tür) |
-| `PUT/DELETE` | `/kategoriler/{kategori_id}` | Sahibi | Kişisel kategori düzenle/sil (`403` varsayılan, `404` başkası, `409` kullanımda/çakışma) |
-| `GET/POST` | `/islemler` | Kullanıcı | Filtreli & sayfalı liste (`X-Toplam-Kayit`, `X-Mevcut-Sayfa`, `X-Toplam-Sayfa`) / işlem ekle (`422`/`404`) |
-| `GET/PUT/DELETE` | `/islemler/{islem_id}` | Sahibi | İşlem detay/güncelle/sil (`404` başkası) |
-| `GET/POST` | `/butceler` | Kullanıcı | Aylık bütçe listele / ekle (`409` çift bütçe) |
-| `GET/PUT/DELETE` | `/butceler/{butce_id}` | Sahibi | Bütçe detay/güncelle/sil (`404` başkası) |
-| `GET` | `/raporlar/aylik?ay=YYYY-AA` | Kullanıcı | Aylık gelir/gider/net, kategori dağılımı ve bütçe doluluğu |
-| `GET` | `/raporlar/egilim?ay=YYYY-AA&aySayisi=6` | Kullanıcı | Son `N` aylık gelir/gider eğilimi, önceki ay kıyaslaması ve hesap bazlı nakit akışı |
-| `GET/POST/PUT/DELETE` | `/yonetim/kategoriler` | Yönetici | Varsayılan kategori yönetimi (`403` normal kullanıcı; kullanımdaki kategori silinemez `409`) |
-| `GET` | `/yonetim/ozet` | Yönetici | Anonim sistem özeti, son 6 aylık işlem adetleri ve varsayılan kategori dağılımı (kişisel veri dönmez) |
+Bu uçlar arka uç (`http://localhost:8000`) JSON API adresleridir; tarayıcıda açılan ekran adresleri aşağıdaki **Ön yüz rotaları** tablosundadır.
 
-*(Not: Rol ayrımı çift yönlüdür — yönetici hesabı kişisel kullanıcı uç noktalarına erişmeye çalışırsa `403`, normal kullanıcı yönetim uç noktalarına erişmeye çalışırsa `403` döner.)*
+Tutarlar kuruş cinsinden tam sayıdır (`12,50 TL` → `1250`). Aylar `YYYY-AA` (`2026-12`), tarihler `YYYY-AA-GG` (`2026-12-26`) biçimindedir. Tüm JSON alanları `camelCase` döner.
 
-## Ön Yüz Rotaları
+| Metot ve yol | Yetki | Açıklama |
+| :--- | :--- | :--- |
+| `POST /auth/kayit` | Herkes | Yeni kullanıcı kaydı (`201`); kullanıcı adı alınmışsa `409` |
+| `POST /auth/token` | Herkes | OAuth2 form-encoded giriş, JWT döner (`200`); yanlış bilgide `401`, hız sınırı aşımda `429` |
+| `GET /auth/ben` | Girişli | Oturumdaki kullanıcının profil bilgisi |
+| `DELETE /auth/ben` | Kullanıcı | Mevcut şifre onayıyla kullanıcı hesabını tüm verileriyle tek işlemde siler (`204`); yanlış şifre `401`, yönetici `403` |
+| `GET, POST /hesaplar` | Kullanıcı | Hesapları güncel bakiyeyle listeler / yeni hesap ekler (`201`); aynı ad+türde `409` |
+| `GET, PUT, DELETE /hesaplar/{hesap_id}` | Sahibi | Hesap detayı, güncelleme veya işlemleriyle birlikte silme (`204`); işlem geçmişi varsa tür/açılış değişikliği `409` |
+| `GET, POST /kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / yeni kişisel kategori (`201`); aynı ad+türde `409` |
+| `PUT, DELETE /kategoriler/{kategori_id}` | Sahibi | Kişisel kategori düzenle/sil (`204`); varsayılan kategori `403`, kullanımda/çakışmada `409` |
+| `GET /islemler` | Kullanıcı | `baslangic`, `bitis`, `hesapId`, `kategoriId`, `tur`, `sayfa`, `boyut` filtreli liste; başlıklar: `X-Toplam-Kayit`, `X-Mevcut-Sayfa`, `X-Toplam-Sayfa` |
+| `POST /islemler` | Kullanıcı | Yeni işlem (`201`); tutar `<= 0` veya nakit bakiye `< 0` ise `422`, yabancı hesap/kategori `404` |
+| `GET, PUT, DELETE /islemler/{islem_id}` | Sahibi | Tek işlemi okur, günceller veya siler (`204`); nakit bakiyeyi negatife düşüren değişiklik/silme `422` |
+| `GET, POST /butceler` | Kullanıcı | `?ay=` ile aylık bütçeleri listeler / yeni bütçe ekler (`201`); gelir kategorisi veya sınır `<= 0` için `422`, çift bütçe `409` |
+| `GET, PUT, DELETE /butceler/{butce_id}` | Sahibi | Tek bütçeyi okur, sınırını günceller veya siler (`204`) |
+| `GET /raporlar/aylik?ay=` | Kullanıcı | Seçili ayın gelir, gider, net toplamı, kategori dağılımı ve bütçe dolulukları |
+| `GET /raporlar/egilim?ay=&aySayisi=` | Kullanıcı | Son `N` aylık (`2–12`, varsayılan `6`) gelir/gider/net serisi, önceki ay kıyaslaması ve hesap bazlı nakit akışı |
+| `GET, POST /yonetim/kategoriler` | Yönetici | Varsayılan kategorileri listeler / yeni varsayılan kategori ekler (`201`, çakışmada `409`) |
+| `PUT, DELETE /yonetim/kategoriler/{kategori_id}` | Yönetici | Varsayılan kategoriyi günceller veya siler (`204`); kullanımdaysa tür değişikliği/silme `409` |
+| `GET /yonetim/ozet` | Yönetici | Anonim sistem sayıları, son 6 aylık işlem adetleri ve varsayılan kategori dağılımı (kişisel veri dönmez) |
+| `GET /saglik` | Herkes | Sunucu sağlık kontrolü (`{"durum": "tamam"}`) |
+
+### HTTP durum ve hata kodları
+
+- **`401 Unauthorized`:** Token eksik, bozuk veya süresi dolmuş; girişte ya da hesap silmede şifre hatalı.
+- **`403 Forbidden`:** Token geçerli ama rol/yetki yetersiz (normal kullanıcının `/yonetim/*` uçlarına veya varsayılan kategorileri değiştirme/silme işlemine erişimi; yöneticinin kişisel kullanıcı uçlarına veya `DELETE /auth/ben` ucuna erişimi).
+- **`404 Not Found`:** İstenen kayıt yok **ya da başka bir kullanıcıya ait**. Başkasının kaydı için `403` yerine `404` dönülerek kayıt numaralarının varlığının sızdırılması önlenir.
+- **`409 Conflict`:** Tekillik veya iş kuralı çakışması (mevcut kullanıcı adı, aynı ad ve türde ikinci hesap/kategori, aynı kategori ve ay için ikinci bütçe, işlem geçmişi olan hesabın türü/açılış bakiyesinin değiştirilmesi, işlem/bütçede kullanılan kategorinin türünün değiştirilmesi veya silinmesi).
+- **`422 Unprocessable Entity`:** Biçim veya iş kuralı doğrulama hatası (sıfır/negatif tutar veya bütçe sınırı, geçersiz `YYYY-AA` / `YYYY-AA-GG` biçimi, gelir kategorisine bütçe ekleme, nakit hesap bakiyesinin negatife düşmesi, geçersiz `sayfa`/`boyut` değeri).
+- **`429 Too Many Requests`:** Giriş uç noktasında (`POST /auth/token`) IP başına hız sınırı aşıldı; yanıtın `Retry-After` başlığı kaç saniye beklenmesi gerektiğini bildirir.
+
+## Ön yüz rotaları
 
 | Rota | Sayfa | Erişim |
 | :--- | :--- | :--- |
 | `/giris`, `/kayit` | Giriş ve Kayıt | Herkese açık |
 | `/` | Aylık Özet (`OzetSayfasi`; yönetici doğrudan `/yonetim`’e yönlenir) | Kullanıcı |
-| `/islemler`, `/islemler/yeni`, `/islemler/:id` | İşlem Listesi ve Formu | Kullanıcı |
-| `/hesaplar`, `/hesaplar/:id` | Hesaplar ve Hesap Düzenleme | Kullanıcı |
+| `/islemler`, `/islemler/yeni`, `/islemler/:id` | İşlem Listesi ve Kontrollü İşlem Formu | Kullanıcı |
+| `/hesaplar`, `/hesaplar/:id` | Hesaplar, Hesap Düzenleme ve Kullanıcı Hesabını Silme | Kullanıcı |
 | `/kategoriler` | Varsayılan ve Kişisel Kategoriler | Kullanıcı |
 | `/butceler` | Aylık Bütçeler (`?ay=YYYY-AA`) | Kullanıcı |
 | `/raporlar` | Aylık Raporlar ve 6 Aylık Eğilim Analizi (`?ay=YYYY-AA`) | Kullanıcı |
-| `/yonetim` | Yönetim Genel Bakış (istatistik kartları, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
+| `/yonetim` | Yönetim Genel Bakış (anonim kartlar, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
 | `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, düzenle, sil, ara, tür filtresi) | Yönetici |
 
-## Ek Puan Özellikleri (E1, E2, E3)
+## Ek puan maddeleri nasıl denenir?
 
-### E1 — Güvenlik Sertleştirme ve Tehdit Modeli
+### E1 – Güvenlik sertleştirme ve tehdit modeli
 
-- **Giriş Uç Noktası Hız Sınırlama (`POST /auth/token`):** `sunucu/app/guvenlik.py` içindeki kayan pencereli `HizSinirlayici` aynı IP adresinden 60 saniyede en fazla 10 giriş denemesine izin verir; aşım durumunda `429 Too Many Requests` ve `Retry-After` yanıt başlığı döndürür (`GIRIS_HIZ_SINIRI` / `GIRIS_PENCERE_SANIYE` ile ayarlanabilir).
-- **Güvenlik HTTP Başlıkları:** `sunucu/app/main.py` ara yazılımı (ve Docker dağıtımında `istemci/nginx.conf`) her yanıta `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` ve `Permissions-Policy: geolocation=(), microphone=(), camera=()` başlıklarını ekler.
-- **Hesap Silinince Tüm Verinin Silinmesi (`DELETE /auth/ben`):** Kullanıcı mevcut şifresini onaylayarak hesabını sildiğinde (`Hesaplar` sayfasındaki **Kullanıcı Hesabını Sil** bölümü veya `DELETE /auth/ben`), tek veritabanı transaction'ı içinde tüm işlemleri, bütçeleri, finansal hesapları, kişisel kategorileri ve kullanıcı kaydı kalıcı olarak silinir (`204`). Yönetici hesabı bu uçtan silinemez (`403`).
-- **Kısa Tehdit Modeli:**
+- **Hız sınırı (`429`):** Giriş ekranında (`/giris`) bir dakika içinde 10 kez hatalı giriş yapın; 11. denemede `429 Too Many Requests` ve `Retry-After` başlığı döner.
+- **Güvenlik başlıkları:** `curl.exe -i http://localhost:8000/saglik` (Docker'da `http://localhost:8080/api/saglik`; macOS/Linux'ta `curl`) çalıştırarak `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` ve `Permissions-Policy` başlıklarını görün.
+- **Hesap silinince tüm verinin silinmesi:** Yeni bir test kullanıcısı kaydedip örnek hesap/işlem/bütçe ekleyin, ardından **Hesaplar** (`/hesaplar`) sayfasının altındaki **Kullanıcı Hesabını Sil** bölümünden şifre onayıyla silin (`DELETE /auth/ben` → `204`). Eski bilgilerle tekrar giriş yapılamaz (`401`) ve ilişkili tüm kayıtlar tek transaction'da silinir.
+- **Kısa tehdit modeli:**
 
-| Tehdit | Saldırı Yüzeyi | Uygulanan Karşı Önlem | Doğrulama |
+| Tehdit | Saldırı yüzeyi | Uygulanan karşı önlem | Doğrulama |
 | :--- | :--- | :--- | :--- |
-| Kaba kuvvet (Brute-force) parola denemesi | `POST /auth/token` | IP tabanlı kayan pencere hız sınırlama (`429` + `Retry-After`) + `bcrypt` yavaş özetleme | `test_giris_hiz_siniri_429` |
+| Kaba kuvvet (Brute-force) parola denemesi | `POST /auth/token` | IP tabanlı kayan pencere hız sınırlama (`429` + `Retry-After`) + `bcrypt` özetleme | `test_giris_hiz_siniri_429` |
 | IDOR / Kayıt varlığı taraması | `/hesaplar/{id}`, `/islemler/{id}`, `/butceler/{id}` | Veri katmanında `kullanici_id` süzgeci; yabancı kayıtta `403` yerine `404` | `tests/test_sahiplik.py` |
 | Yetki yükseltme / Yönetici gizlilik ihlali | `/yonetim/*` ve kullanıcı uçları | Çift yönlü sunucu rol denetimi (`kullanici_gerekli` / `yonetici_gerekli` → `403`) | `tests/test_auth.py` |
-| Clickjacking & MIME Sniffing & XSS | HTTP yanıtları ve kullanıcı metinleri | Güvenlik başlıkları ara yazılımı + React JSX kaçışlama (`dangerouslySetInnerHTML` yok) | `test_guvenlik_basliklari_tum_yanitlarda_bulunur` |
-| Yetim kişisel veri kalması | Hesap silme (`DELETE /auth/ben`) | Şifre doğrulaması + tek transaction içinde ilişkili tüm kayıtların silinmesi | `test_kullanici_hesabi_silinince_tum_verileri_silinir` |
+| Clickjacking, MIME sniffing ve XSS | HTTP yanıtları ve kullanıcı metinleri | Güvenlik başlıkları ara yazılımı + React JSX kaçışlama (`dangerouslySetInnerHTML` yok) | `test_guvenlik_basliklari_tum_yanitlarda_bulunur` |
+| Yetim kişisel veri kalması | Hesap silme (`DELETE /auth/ben`) | Şifre onayı + tek transaction içinde ilişkili tüm kayıtların kaskad silinmesi | `test_kullanici_hesabi_silinince_tum_verileri_silinir` |
 | Gizli anahtar sızıntısı | Kaynak kodu / Git geçmişi | `SECRET_KEY` `.env` dosyasından okunur; `.env` ve `*.db` `.gitignore` ile dışlanır | `sunucu/.env.example`, `.gitignore` |
 
-- **Nasıl Denenir?**
-  1. `pytest -v` ile `tests/test_guvenlik.py` içindeki 3 testi çalıştırın.
-  2. Giriş ekranında arka arkaya 10 kez hatalı deneme yaptıktan sonra 11. denemede `429` hız sınırı uyarısını gözlemleyin.
-  3. Yeni bir test kullanıcısı kaydedip örnek hesap/işlem ekledikten sonra `Hesaplar` sayfasındaki **Kullanıcı Hesabını Sil** bölümünden şifreyle silerek oturumun kapandığını ve eski verilerin tamamen silindiğini doğrulayın.
+### E2 – Docker Compose ve GitHub Actions CI
 
-### E2 — Docker Compose ile Dağıtım ve GitHub Actions CI
+- **Docker dağıtımı:** Yol 1'deki `docker compose up -d --build` komutu FastAPI arka ucunu (`sunucu`), kalıcı SQLite hacmini (`butce_veri:/veri/butce.db`) ve Nginx arkasındaki derlenmiş React uygulamasını (`istemci`) tek komutla ayağa kaldırır. `docker compose down` ardından tekrar `docker compose up -d` yapıldığında veriler kalıcı hacimde korunur.
+- **GitHub Actions CI:** `main` dalına her `push` ve `pull_request` işleminde arka uç `pytest -v` ve ön yüz `npm run build` işleri otomatik çalışır: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (sonuçlar deponun **Actions** sekmesinde).
 
-- **Tek Komutla Docker Dağıtımı (`docker-compose.yml`):**
-  - `sunucu` konteyneri (`sunucu/Dockerfile`): Python 3.12 üzerinde ilk açılışta `python -m app.tohum` ile idempotent tohum verisini yükler ve FastAPI'yi başlatır; SQLite dosyası kalıcı Docker hacminde (`butce_veri:/veri/butce.db`) saklanır.
-  - `istemci` konteyneri (`istemci/Dockerfile` + `istemci/nginx.conf`): Çok aşamalı derleme ile React uygulamasını `nginx` arkasında sunar, SPA rotaları için `try_files` uygular ve `/api/` isteklerini iç ağdan `sunucu:8000`'e yönlendirir.
-- **Nasıl Denenir?**
-  ```powershell
-  # Proje kök dizininde (Docker Desktop açıkken):
-  docker compose up --build -d
-  # Ön yüz: http://localhost:8080  |  Swagger API: http://localhost:8000/docs
+### E3 – SQL ile toplama ve bileşik kısıt
 
-  # Durdurmak için (kalıcı SQLite verisi korunur):
-  docker compose down
+- **SQL toplama:** `GET /raporlar/aylik` ve `GET /raporlar/egilim` uçları toplamları `sunucu/app/servisler.py` içinde `func.sum(Islem.tutar_kurus)` ve `group_by(...)` ile veritabanında hesaplar.
+- **Bileşik kısıt:** `butceler` tablosunda `UniqueConstraint("kullanici_id", "kategori_id", "ay")` (`uq_butceler_kullanici_kategori_ay`) tanımlıdır; aynı kategori ve ay için ikinci bütçe `409` döner (`test_cift_butce_409`).
 
-  # Kalıcı veriyi de sıfırlamak için:
-  docker compose down -v
-  ```
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** `main` dalına her `push` ve `pull_request` işleminde arka uç `pytest -v` ve ön yüz `npm run build` (`tsc --noEmit && vite build`) otomatik olarak çalışır; sonuçlar GitHub deposundaki **Actions** sekmesinden izlenebilir.
+## Klasör yapısı
 
-### E3 — SQL ile Toplama ve Bileşik Kısıt
+```text
+sunucu/
+  app/
+    main.py            FastAPI girişi, güvenlik/CORS ara yazılımları ve rotalar
+    ayarlar.py         pydantic-settings ile .env ayarları
+    veritabani.py      SQLAlchemy 2 motoru ve SQLite PRAGMA foreign_keys
+    modeller.py        ORM tabloları, ilişkiler ve UniqueConstraint kısıtları
+    semalar.py         Pydantic 2 girdi/çıktı modelleri (camelCase)
+    guvenlik.py        bcrypt, PyJWT, rol bağımlılıkları ve giriş hız sınırlayıcı
+    servisler.py       İş kuralları, sahiplik denetimi, sayfalama ve SQL sorguları
+    tohum.py           İdempotent 3 aylık demo verisi
+    rotalar/           HTTP uç noktaları (auth, hesaplar, kategoriler, islemler, butceler, raporlar, yonetim)
+  tests/               33 pytest testi (auth, sahiplik, bütçe/rapor, işlemler, kategoriler, güvenlik)
+  Dockerfile
+istemci/
+  src/
+    api/               fetch istemcisi, tip tanımları ve sayfalı başlık okuyucu
+    context/, hooks/   Oturum yönetimi (AuthContext) ve veri çekme hook'u (useYukle)
+    bilesenler/        Yerlesim, KorunanRota, ButceCubugu, HataKutusu
+    sayfalar/          Ekran bileşenleri (Özet, İşlemler, Hesaplar, Kategoriler, Bütçeler, Raporlar, Yönetim)
+    yardimcilar/       Türkçe kuruş/TL ve tarih yardımcıları
+    stiller/           Düz CSS (Flexbox & Grid)
+  Dockerfile
+  nginx.conf
+.github/workflows/ci.yml
+docker-compose.yml
+```
 
-- **SQL Toplama:** `GET /raporlar/aylik` ve `GET /raporlar/egilim` uç noktaları `sunucu/app/servisler.py` içinde `func.sum(Islem.tutar_kurus)` ve `group_by(...)` ile SQL sorgusunda toplama yapar.
-- **Veritabanı Düzeyi Bileşik Kısıt:** `butceler` tablosunda `UniqueConstraint("kullanici_id", "kategori_id", "ay")` tanımlıdır; eşzamanlı isteklerde oluşan `IntegrityError` yakalanıp `409` döndürülür.
-- **Nasıl Denenir?** `pytest -v` komutundaki `test_cift_butce_409`, `test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar` ve `test_rapor_egilim_alti_ay_hesap_akisi_ve_izolasyon` testleri çalıştırılarak veya arayüzde aynı kategori ve ay için iki kez bütçe tanımlamaya çalışılarak doğrulanabilir.
+## Bilinçli sapmalar
 
-## Bilinen Eksikler
+- **Aylık özet toplamının SQL ile hesaplanması (Z7 / E3):** Zorunlu gereksinim `Z7`, ayın işlemlerinin çekilip Python'da toplanmasını tarif eder. Bu projede `E3` ek puan maddesi gereği `GET /raporlar/aylik` toplamları doğrudan SQL `func.sum` ve `group_by` ile hesaplar; üretilen sonuç birebir aynıdır ve veritabanından daha az satır taşınır.
+- **Özet (`/`) ve Raporlar (`/raporlar`) ayrımı:** Önerilen React yapısında özet ve rapor tek sayfada (`OzetSayfasi`) gösterilirken, operasyonel görünüm (`/` — anlık toplam bakiye, ay özeti, bütçe çubukları, son 5 işlem ve hesap bakiyeleri) ile analitik inceleme (`/raporlar` — dönem gezgini, önceki aya kıyas, 6 aylık düz CSS eğilim grafiği, kategori yüzdeleri ve hesap nakit akışı) iki ayrı sayfaya ayrıldı. `/` sayfasında `?ay=` seçici ve `ButceCubugu` korunduğu için PDF `5.7` kontrol noktasıyla tam uyumludur.
+- **Yönetici panelinin iki sayfaya ayrılması ve çift yönlü rol koruması:** `/yonetim/ozet` yalnızca arka uç JSON ucu olarak bırakıldı; yönetici arayüzü ayrı üst menüyle `/yonetim` (Genel Bakış) ve `/yonetim/kategoriler` (Varsayılan Kategori Yönetimi — silme dâhil) olarak ayrıldı. Yöneticinin kişisel kullanıcı uçlarına erişimi de sunucuda `403` ile kapatıldı.
+- **Ek veri tutarlılığı kuralları:** İşlem geçmişi bulunan hesapların türü ve açılış bakiyesinin değiştirilmesi (`409`), işlem/bütçede kullanılan kategorilerin türünün değiştirilmesi veya silinmesi (`409`), aynı ad ve türde ikinci hesap/kategori oluşturulması (`409`) ve `nakit` hesap bakiyesinin negatife düşmesi (`422`) sunucu tarafında engellendi.
+- **Sayfalama sınır sıkıştırması (`GET /islemler`):** Geçersiz `sayfa` değerleri (`0`, `-5`, `abc`) API'de `422` döndürürken, toplam sayfayı aşan pozitif sayfa numaraları son geçerli sayfaya sıkıştırılır; toplam kayıt ve geçerli sayfa `X-Toplam-Kayit`, `X-Mevcut-Sayfa`, `X-Toplam-Sayfa` başlıklarıyla istemciye bildirilir ve URL `{ replace: true }` ile düzeltilir.
 
-- CSV içe/dışa aktarma (E4) ve tekrarlayan işlemler (E5) henüz eklenmemiştir; ilerleyen aşamalarda genişletilebilir.
+## Bilinen eksikler
+
+Zorunlu gereksinimlerin (`Z1–Z8` ve `O1–O10`) tamamı ile `E1`, `E2` ve `E3` ek puan maddeleri yapılmıştır. Aşağıdakiler proje belgesinde isteğe bağlı olan veya kapsam dışı bırakılan özelliklerdir:
+
+- Ek puan maddelerinden CSV dışa/içe aktarma (`E4`) ve tekrarlayan işlemler (`E5`) eklenmemiştir.
+- Şifre değiştirme ve şifre sıfırlama ("şifremi unuttum") akışı yoktur.
+- Tek para birimi (`TL`) desteklenir; hesaplar arası transfer ayrı bir işlem türü olarak modellenmemiştir.
+- Kredi hesapları için ayrı kredi limiti veya hesap kesim tarihi takibi yoktur.
+- Giriş hız sınırlayıcı bellek içi (`in-memory`) çalışır; çoklu sunucu (multi-worker) dağıtımında paylaşımlı bir depo (ör. Redis) gerektirir.
