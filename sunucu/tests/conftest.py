@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.guvenlik import sifre_ozetle, token_olustur
+from app.guvenlik import giris_hiz_sinirlayici, sifre_ozetle, token_olustur
 from app.main import app
 from app.modeller import Kategori, Kullanici
 from app.veritabani import Base, get_db
@@ -42,10 +42,12 @@ def client(db_session: Session):
         finally:
             pass
 
+    giris_hiz_sinirlayici.sifirla()
     app.dependency_overrides[get_db] = _override_get_db
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+    giris_hiz_sinirlayici.sifirla()
 
 
 @pytest.fixture()

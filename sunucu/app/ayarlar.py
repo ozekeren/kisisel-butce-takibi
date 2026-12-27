@@ -9,6 +9,8 @@ class Ayarlar(BaseSettings):
     access_token_expire_minutes: int = 120
     database_url: str = "sqlite:///./butce.db"
     cors_origins: str = "http://localhost:5173"
+    giris_hiz_siniri: int = 10
+    giris_pencere_saniye: int = 60
 
     model_config = SettingsConfigDict(
         env_file=".env",

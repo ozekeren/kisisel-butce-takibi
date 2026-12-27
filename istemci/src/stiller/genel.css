@@ -949,3 +949,27 @@ button:disabled {
   gap: 0.5rem;
   min-width: 0;
 }
+
+/* Tehlike bölgesi (E1: Kullanıcı hesabını kalıcı silme) */
+.tehlike-kart {
+  border-color: #fecaca;
+}
+
+.tehlike-kart h2 {
+  color: var(--gider);
+}
+
+.tehlike-aksiyon,
+.tehlike-form {
+  margin-top: 1rem;
+}
+
+.tehlike-dugme-dolu {
+  background: var(--gider);
+  color: #fff;
+  border-color: var(--gider);
+}
+
+.tehlike-dugme-dolu:hover {
+  background: #b91c1c;
+}

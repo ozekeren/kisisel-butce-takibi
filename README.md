@@ -60,7 +60,7 @@ npm run dev
 ## Testler ve Derleme Doğrulaması
 
 ```powershell
-# Arka uç testleri (30 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap tekillik ve tür/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor/eğilim, bütçe)
+# Arka uç testleri (33 test: auth, çift yönlü rol 403, 2 kullanıcılı sahiplik 404, bakiye/nakit 422, hesap tekillik ve tür/açılış kilidi 409, kategori tekillik/düzenleme/silme 409, sayfalama başlıkları, rapor/eğilim, bütçe, E1 hız sınırı 429/güvenlik başlıkları/kaskad hesap silme)
 cd sunucu
 .\venv\Scripts\Activate.ps1
 pytest -v
@@ -86,8 +86,9 @@ npm run build
 | Metot | Yol | Erişim | Açıklama |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/auth/kayit` | Herkes | Yeni kullanıcı kaydı (`201`) |
-| `POST` | `/auth/token` | Herkes | OAuth2 form-encoded giriş (`200`) |
+| `POST` | `/auth/token` | Herkes | OAuth2 form-encoded giriş (`200`, hız sınırı aşımda `429`) |
 | `GET` | `/auth/ben` | Girişli | Aktif kullanıcı profili |
+| `DELETE` | `/auth/ben` | Kullanıcı | Şifre onayıyla kullanıcı hesabını ve tüm ilişkili verilerini sil (`204`, yönetici `403`, yanlış şifre `401`) |
 | `GET/POST` | `/hesaplar` | Kullanıcı | Kendi hesapları (güncel bakiyeli) / hesap ekle (`409` aynı ad+tür) |
 | `GET/PUT/DELETE` | `/hesaplar/{hesap_id}` | Sahibi | Hesap detay/güncelle/sil (`404` başkası) |
 | `GET/POST` | `/kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / özel kategori ekle (`409` aynı ad+tür) |
@@ -117,11 +118,34 @@ npm run build
 | `/yonetim` | Yönetim Genel Bakış (istatistik kartları, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
 | `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, düzenle, sil, ara, tür filtresi) | Yönetici |
 
-## Ek Puan Özelliği (E3: SQL ile Toplama ve Bileşik Kısıt)
+## Ek Puan Özellikleri (E1, E3)
 
-- **SQL Toplama:** `GET /raporlar/aylik` uç noktası `sunucu/app/servisler.py` içinde `func.sum(Islem.tutar_kurus)` ve `group_by(...)` ile tek SQL sorgusunda kategori bazlı toplamları hesaplar.
+### E1 — Güvenlik Sertleştirme ve Tehdit Modeli
+
+- **Giriş Uç Noktası Hız Sınırlama (`POST /auth/token`):** `sunucu/app/guvenlik.py` içindeki kayan pencereli `HizSinirlayici` aynı IP adresinden 60 saniyede en fazla 10 giriş denemesine izin verir; aşım durumunda `429 Too Many Requests` ve `Retry-After` yanıt başlığı döndürür (`GIRIS_HIZ_SINIRI` / `GIRIS_PENCERE_SANIYE` ile ayarlanabilir).
+- **Güvenlik HTTP Başlıkları:** `sunucu/app/main.py` ara yazılımı (ve Docker dağıtımında `istemci/nginx.conf`) her yanıta `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` ve `Permissions-Policy: geolocation=(), microphone=(), camera=()` başlıklarını ekler.
+- **Hesap Silinince Tüm Verinin Silinmesi (`DELETE /auth/ben`):** Kullanıcı mevcut şifresini onaylayarak hesabını sildiğinde (`Hesaplar` sayfasındaki **Kullanıcı Hesabını Sil** bölümü veya `DELETE /auth/ben`), tek veritabanı transaction'ı içinde tüm işlemleri, bütçeleri, finansal hesapları, kişisel kategorileri ve kullanıcı kaydı kalıcı olarak silinir (`204`). Yönetici hesabı bu uçtan silinemez (`403`).
+- **Kısa Tehdit Modeli:**
+
+| Tehdit | Saldırı Yüzeyi | Uygulanan Karşı Önlem | Doğrulama |
+| :--- | :--- | :--- | :--- |
+| Kaba kuvvet (Brute-force) parola denemesi | `POST /auth/token` | IP tabanlı kayan pencere hız sınırlama (`429` + `Retry-After`) + `bcrypt` yavaş özetleme | `test_giris_hiz_siniri_429` |
+| IDOR / Kayıt varlığı taraması | `/hesaplar/{id}`, `/islemler/{id}`, `/butceler/{id}` | Veri katmanında `kullanici_id` süzgeci; yabancı kayıtta `403` yerine `404` | `tests/test_sahiplik.py` |
+| Yetki yükseltme / Yönetici gizlilik ihlali | `/yonetim/*` ve kullanıcı uçları | Çift yönlü sunucu rol denetimi (`kullanici_gerekli` / `yonetici_gerekli` → `403`) | `tests/test_auth.py` |
+| Clickjacking & MIME Sniffing & XSS | HTTP yanıtları ve kullanıcı metinleri | Güvenlik başlıkları ara yazılımı + React JSX kaçışlama (`dangerouslySetInnerHTML` yok) | `test_guvenlik_basliklari_tum_yanitlarda_bulunur` |
+| Yetim kişisel veri kalması | Hesap silme (`DELETE /auth/ben`) | Şifre doğrulaması + tek transaction içinde ilişkili tüm kayıtların silinmesi | `test_kullanici_hesabi_silinince_tum_verileri_silinir` |
+| Gizli anahtar sızıntısı | Kaynak kodu / Git geçmişi | `SECRET_KEY` `.env` dosyasından okunur; `.env` ve `*.db` `.gitignore` ile dışlanır | `sunucu/.env.example`, `.gitignore` |
+
+- **Nasıl Denenir?**
+  1. `pytest -v` ile `tests/test_guvenlik.py` içindeki 3 testi çalıştırın.
+  2. Giriş ekranında arka arkaya 10 kez hatalı deneme yaptıktan sonra 11. denemede `429` hız sınırı uyarısını gözlemleyin.
+  3. Yeni bir test kullanıcısı kaydedip örnek hesap/işlem ekledikten sonra `Hesaplar` sayfasındaki **Kullanıcı Hesabını Sil** bölümünden şifreyle silerek oturumun kapandığını ve eski verilerin tamamen silindiğini doğrulayın.
+
+### E3 — SQL ile Toplama ve Bileşik Kısıt
+
+- **SQL Toplama:** `GET /raporlar/aylik` ve `GET /raporlar/egilim` uç noktaları `sunucu/app/servisler.py` içinde `func.sum(Islem.tutar_kurus)` ve `group_by(...)` ile SQL sorgusunda toplama yapar.
 - **Veritabanı Düzeyi Bileşik Kısıt:** `butceler` tablosunda `UniqueConstraint("kullanici_id", "kategori_id", "ay")` tanımlıdır; eşzamanlı isteklerde oluşan `IntegrityError` yakalanıp `409` döndürülür.
-- **Nasıl Denenir?** `pytest -v` komutundaki `test_cift_butce_409` ve `test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar` testleri çalıştırılarak veya arayüzde aynı kategori ve ay için iki kez bütçe tanımlamaya çalışılarak doğrulanabilir.
+- **Nasıl Denenir?** `pytest -v` komutundaki `test_cift_butce_409`, `test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar` ve `test_rapor_egilim_alti_ay_hesap_akisi_ve_izolasyon` testleri çalıştırılarak veya arayüzde aynı kategori ve ay için iki kez bütçe tanımlamaya çalışılarak doğrulanabilir.
 
 ## Bilinen Eksikler
 

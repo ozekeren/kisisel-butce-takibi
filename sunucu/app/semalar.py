@@ -59,6 +59,12 @@ class TokenCikti(BaseModel):
     token_type: str = "bearer"
 
 
+class HesapSilmeOnayGirdi(TabanModel):
+    """Kullanıcı hesabını kalıcı silmek için mevcut şifre onayı."""
+
+    sifre: str = Field(min_length=1, max_length=128)
+
+
 def kategori_adi_temizle(ad: str) -> str:
     """Baş/sondaki ve aradaki fazla boşlukları tek boşluğa indirger."""
     return " ".join(ad.strip().split())

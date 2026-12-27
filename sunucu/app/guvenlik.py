@@ -1,8 +1,12 @@
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+import math
+from threading import Lock
+import time
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -11,6 +15,55 @@ from app.modeller import Kullanici
 from app.veritabani import get_db
 
 oauth2_semasi = OAuth2PasswordBearer(tokenUrl="/auth/token")
+
+
+class HizSinirlayici:
+    """Bellek içi kayan pencereli (sliding window) giriş hız sınırlayıcı (E1)."""
+
+    def __init__(self, limit: int, pencere_saniye: int) -> None:
+        self.limit = limit
+        self.pencere_saniye = pencere_saniye
+        self._kayitlar: dict[str, deque[float]] = defaultdict(deque)
+        self._kilit = Lock()
+
+    def denetle(self, anahtar: str) -> None:
+        simdi = time.monotonic()
+        with self._kilit:
+            zamanlar = self._kayitlar[anahtar]
+            esik = simdi - self.pencere_saniye
+            while zamanlar and zamanlar[0] <= esik:
+                zamanlar.popleft()
+            if len(zamanlar) >= self.limit:
+                kalan = max(1, math.ceil(self.pencere_saniye - (simdi - zamanlar[0])))
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=(
+                        f"Çok fazla giriş denemesi. Lütfen {kalan} saniye sonra "
+                        "tekrar deneyin."
+                    ),
+                    headers={"Retry-After": str(kalan)},
+                )
+            zamanlar.append(simdi)
+
+    def sifirla(self) -> None:
+        with self._kilit:
+            self._kayitlar.clear()
+
+
+giris_hiz_sinirlayici = HizSinirlayici(
+    limit=ayarlar.giris_hiz_siniri,
+    pencere_saniye=ayarlar.giris_pencere_saniye,
+)
+
+
+def istemci_ip_bul(request: Request) -> str:
+    """Ters vekil (nginx) arkasında veya doğrudan bağlantıda istemci IP'sini döndürür."""
+    iletildi = request.headers.get("x-forwarded-for")
+    if iletildi:
+        ilk = iletildi.split(",")[0].strip()
+        if ilk:
+            return ilk
+    return request.client.host if request.client else "bilinmeyen"
 
 
 def sifre_ozetle(sifre: str) -> str:
