@@ -124,7 +124,7 @@ export function ButcelerSayfasi() {
         <div>
           <h1>Aylık Bütçeler</h1>
           <p className="alt-metin">
-            Gider kategorileri için aylık harcama üst sınırı belirleyin.
+            Giderleriniz için aylık harcama üst sınırı belirleyin.
           </p>
         </div>
         <label className="yatay-etiket">

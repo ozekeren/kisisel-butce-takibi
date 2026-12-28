@@ -77,7 +77,7 @@ export function HesaplarSayfasi() {
         <div>
           <h1>Hesaplar</h1>
           <p className="alt-metin">
-            Nakit, banka veya kredi hesaplarınızı ve güncel bakiyelerinizi
+            Nakit, banka veya kredi kartı hesaplarınızı ve güncel bakiyelerinizi
             yönetin.
           </p>
         </div>

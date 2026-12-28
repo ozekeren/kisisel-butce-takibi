@@ -4,15 +4,15 @@ from fastapi.testclient import TestClient
 def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
     client: TestClient, hazir_veriler
 ):
-    ayse = hazir_veriler["ayse_baslik"]
-    mehmet = hazir_veriler["mehmet_baslik"]
+    ali = hazir_veriler["ali_baslik"]
+    eren = hazir_veriler["eren_baslik"]
 
     # Yalnız boşluklardan oluşan ad reddedilir (422)
     assert (
         client.post(
             "/kategoriler",
             json={"ad": "   ", "tur": "gider"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 422
     )
@@ -21,7 +21,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
     ilk = client.post(
         "/kategoriler",
         json={"ad": "Gym", "tur": "gider"},
-        headers=ayse,
+        headers=ali,
     )
     assert ilk.status_code == 201
 
@@ -31,7 +31,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
             client.post(
                 "/kategoriler",
                 json={"ad": varyant, "tur": "gider"},
-                headers=ayse,
+                headers=ali,
             ).status_code
             == 409
         )
@@ -41,7 +41,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
         client.post(
             "/kategoriler",
             json={"ad": "Gym Salon", "tur": "gider"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 201
     )
@@ -51,7 +51,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
         client.post(
             "/kategoriler",
             json={"ad": "Gym", "tur": "gelir"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 201
     )
@@ -61,7 +61,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
         client.post(
             "/kategoriler",
             json={"ad": "MARKET", "tur": "gider"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 409
     )
@@ -69,7 +69,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
         client.post(
             "/kategoriler",
             json={"ad": "ULAŞIM", "tur": "gider"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 409
     )
@@ -79,7 +79,7 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
         client.post(
             "/kategoriler",
             json={"ad": "Gym", "tur": "gider"},
-            headers=mehmet,
+            headers=eren,
         ).status_code
         == 201
     )
@@ -88,13 +88,13 @@ def test_kisisel_kategori_tekillik_buyuk_kucuk_harf_ve_tur(
 def test_kisisel_kategori_duzenleme_ve_silme_kurallari(
     client: TestClient, hazir_veriler
 ):
-    ayse = hazir_veriler["ayse_baslik"]
-    mehmet = hazir_veriler["mehmet_baslik"]
+    ali = hazir_veriler["ali_baslik"]
+    eren = hazir_veriler["eren_baslik"]
 
     kat = client.post(
         "/kategoriler",
         json={"ad": "Spor", "tur": "gider"},
-        headers=ayse,
+        headers=ali,
     ).json()
     assert kat["kullanimSayisi"] == 0
 
@@ -102,7 +102,7 @@ def test_kisisel_kategori_duzenleme_ve_silme_kurallari(
     guncel = client.put(
         f"/kategoriler/{kat['id']}",
         json={"ad": "  Fitness  ", "tur": "gelir"},
-        headers=ayse,
+        headers=ali,
     )
     assert guncel.status_code == 200
     assert guncel.json()["ad"] == "Fitness"
@@ -113,7 +113,7 @@ def test_kisisel_kategori_duzenleme_ve_silme_kurallari(
         client.put(
             f"/kategoriler/{kat['id']}",
             json={"ad": "Gym", "tur": "gider"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 200
     )
@@ -121,7 +121,7 @@ def test_kisisel_kategori_duzenleme_ve_silme_kurallari(
     hesap = client.post(
         "/hesaplar",
         json={"ad": "Banka", "tur": "banka", "acilisKurus": 100000},
-        headers=ayse,
+        headers=ali,
     ).json()
     islem = client.post(
         "/islemler",
@@ -132,14 +132,14 @@ def test_kisisel_kategori_duzenleme_ve_silme_kurallari(
             "tarih": "2026-12-10",
             "aciklama": "Üyelik",
         },
-        headers=ayse,
+        headers=ali,
     ).json()
 
     # İşlem varken ad değiştirilebilir (200), ama tür değiştirilemez (409) ve silinemez (409)
     ad_degis = client.put(
         f"/kategoriler/{kat['id']}",
         json={"ad": "Spor Salonu", "tur": "gider"},
-        headers=ayse,
+        headers=ali,
     )
     assert ad_degis.status_code == 200
     assert ad_degis.json()["ad"] == "Spor Salonu"
@@ -149,50 +149,50 @@ def test_kisisel_kategori_duzenleme_ve_silme_kurallari(
         client.put(
             f"/kategoriler/{kat['id']}",
             json={"ad": "Spor Salonu", "tur": "gelir"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 409
     )
-    assert client.delete(f"/kategoriler/{kat['id']}", headers=ayse).status_code == 409
+    assert client.delete(f"/kategoriler/{kat['id']}", headers=ali).status_code == 409
 
     # Başka kullanıcı bu kişisel kategoriyi düzenleyemez / silemez (404)
     assert (
         client.put(
             f"/kategoriler/{kat['id']}",
             json={"ad": "Sızma", "tur": "gider"},
-            headers=mehmet,
+            headers=eren,
         ).status_code
         == 404
     )
-    assert client.delete(f"/kategoriler/{kat['id']}", headers=mehmet).status_code == 404
+    assert client.delete(f"/kategoriler/{kat['id']}", headers=eren).status_code == 404
 
     # Normal kullanıcı varsayılan kategoriyi düzenleyemez / silemez (403)
     assert (
         client.put(
             f"/kategoriler/{hazir_veriler['market_id']}",
             json={"ad": "Değişmez", "tur": "gider"},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 403
     )
     assert (
         client.delete(
             f"/kategoriler/{hazir_veriler['market_id']}",
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 403
     )
 
     # İşlem silindikten sonra kategori silinebilir (204)
-    assert client.delete(f"/islemler/{islem['id']}", headers=ayse).status_code == 204
-    assert client.delete(f"/kategoriler/{kat['id']}", headers=ayse).status_code == 204
+    assert client.delete(f"/islemler/{islem['id']}", headers=ali).status_code == 204
+    assert client.delete(f"/kategoriler/{kat['id']}", headers=ali).status_code == 204
 
 
-def test_yonetici_varsayilan_kategori_tekillik_ve_kullanim_korumasi(
+def test_yonetici_varsayilan_kategori_tekillik_ve_tur_kilidi(
     client: TestClient, hazir_veriler
 ):
     admin = hazir_veriler["admin_baslik"]
-    ayse = hazir_veriler["ayse_baslik"]
+    ali = hazir_veriler["ali_baslik"]
 
     # Büyük/küçük harf ve boşluk çakışmaları engellenir (409)
     for varyant in ("MARKET", "  market ", "ULAŞIM"):
@@ -206,20 +206,28 @@ def test_yonetici_varsayilan_kategori_tekillik_ve_kullanim_korumasi(
         )
 
     # Aynı isim farklı türde (Market -> gelir) kabul edilir (201)
+    yeni_gelir = client.post(
+        "/yonetim/kategoriler",
+        json={"ad": "Market", "tur": "gelir"},
+        headers=admin,
+    )
+    assert yeni_gelir.status_code == 201
+
+    # Gizlilik gereği hiç kullanılmamış varsayılan kategoride bile tür değiştirilemez (409)
     assert (
-        client.post(
-            "/yonetim/kategoriler",
-            json={"ad": "Market", "tur": "gelir"},
+        client.put(
+            f"/yonetim/kategoriler/{yeni_gelir.json()['id']}",
+            json={"ad": "Market", "tur": "gider"},
             headers=admin,
         ).status_code
-        == 201
+        == 409
     )
 
-    # Kullanımda olan varsayılan kategorinin adı değişebilir ama türü değişemez (409)
+    # Kullanımda olan varsayılan kategoride de aynı kural geçerlidir: tür 409, ad güncelleme 200
     hesap = client.post(
         "/hesaplar",
         json={"ad": "Banka", "tur": "banka", "acilisKurus": 100000},
-        headers=ayse,
+        headers=ali,
     ).json()
     client.post(
         "/islemler",
@@ -230,7 +238,7 @@ def test_yonetici_varsayilan_kategori_tekillik_ve_kullanim_korumasi(
             "tarih": "2026-12-10",
             "aciklama": "Market",
         },
-        headers=ayse,
+        headers=ali,
     )
 
     assert (
@@ -243,8 +251,36 @@ def test_yonetici_varsayilan_kategori_tekillik_ve_kullanim_korumasi(
     )
     ad_guncelle = client.put(
         f"/yonetim/kategoriler/{hazir_veriler['market_id']}",
-        json={"ad": "Süpermarket", "tur": "gider"},
+        json={"ad": "Süpermarket"},
         headers=admin,
     )
     assert ad_guncelle.status_code == 200
     assert ad_guncelle.json()["ad"] == "Süpermarket"
+    assert "kullanimSayisi" not in ad_guncelle.json()
+
+    # Arşivlenen varsayılan kategoriyle aynı ad+türde yeni varsayılan ekleme 409 verir
+    assert (
+        client.delete(
+            f"/yonetim/kategoriler/{hazir_veriler['market_id']}",
+            headers=admin,
+        ).status_code
+        == 204
+    )
+    assert (
+        client.post(
+            "/yonetim/kategoriler",
+            json={"ad": "Süpermarket", "tur": "gider"},
+            headers=admin,
+        ).status_code
+        == 409
+    )
+
+    # Standart kullanıcı gizlenmiş (arşivli) varsayılan adıyla kendi kişisel kategorisini açabilir
+    assert (
+        client.post(
+            "/kategoriler",
+            json={"ad": "Süpermarket", "tur": "gider"},
+            headers=ali,
+        ).status_code
+        == 201
+    )

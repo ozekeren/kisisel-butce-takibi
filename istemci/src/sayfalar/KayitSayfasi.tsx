@@ -54,7 +54,6 @@ export function KayitSayfasi() {
     <div className="kimlik-kapsayici">
       <section className="kart kimlik-kart">
         <h1>Kayıt Ol</h1>
-        <p className="alt-metin">Yeni bir kişisel bütçe hesabı oluşturun.</p>
 
         <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
 

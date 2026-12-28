@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.semalar import KategoriCikti, KategoriGirdi
 from app.servisler import ButceServisi, butce_servisi
@@ -8,9 +8,10 @@ router = APIRouter(prefix="/kategoriler", tags=["Kategoriler"])
 
 @router.get("", response_model=list[KategoriCikti])
 def kategorileri_listele(
+    arsivli: bool = Query(default=False),
     servis: ButceServisi = Depends(butce_servisi),
 ) -> list[KategoriCikti]:
-    return servis.kategorileri_listele()
+    return servis.kategorileri_listele(arsivli=arsivli)
 
 
 @router.post("", response_model=KategoriCikti, status_code=status.HTTP_201_CREATED)

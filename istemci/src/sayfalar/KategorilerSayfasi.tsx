@@ -151,7 +151,7 @@ export function KategorilerSayfasi() {
             </select>
             {turKilitli && (
               <span className="alt-metin">
-                Bu kategori işlem veya bütçede kullanıldığı için türü
+                Bu kategoriye ait bir işlem geçmişi veya bütçe sınırı bulunduğu için türü
                 değiştirilemez.
               </span>
             )}

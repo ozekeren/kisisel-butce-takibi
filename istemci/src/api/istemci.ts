@@ -20,7 +20,16 @@ export interface Kategori {
   ad: string;
   tur: 'gelir' | 'gider';
   varsayilan: boolean;
+  aktif: boolean;
   kullanimSayisi: number;
+}
+
+export interface YonetimKategori {
+  id: number;
+  ad: string;
+  tur: 'gelir' | 'gider';
+  varsayilan: boolean;
+  aktif: boolean;
 }
 
 export interface Islem {
@@ -133,7 +142,7 @@ const API_TABAN =
 export async function istekGonder<T>(
   yol: string,
   secenekler: {
-    metot?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    metot?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     govde?: unknown;
     token?: string | null;
     signal?: AbortSignal;

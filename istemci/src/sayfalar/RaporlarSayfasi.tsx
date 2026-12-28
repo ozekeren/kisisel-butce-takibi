@@ -132,7 +132,7 @@ export function RaporlarSayfasi() {
         <div>
           <h1>Raporlar</h1>
           <p className="alt-metin">
-            Dönemsel gelir-gider analizi, kategori payları ve son 6 aylık nakit
+            Dönemsel gelir-gider analizi, kategori payları ve aylık nakit
             akışı eğilimini inceleyin.
           </p>
         </div>

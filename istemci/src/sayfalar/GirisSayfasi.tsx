@@ -39,7 +39,6 @@ export function GirisSayfasi() {
     <div className="kimlik-kapsayici">
       <section className="kart kimlik-kart">
         <h1>Giriş Yap</h1>
-        <p className="alt-metin">Kişisel Bütçe Takibi hesabınıza erişin.</p>
 
         <HataKutusu mesaj={hata} onKapat={() => setHata(null)} />
 

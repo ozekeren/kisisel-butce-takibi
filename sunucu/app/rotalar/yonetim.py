@@ -2,15 +2,15 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.guvenlik import yonetici_gerekli
-from app.modeller import Butce, Hesap, Islem, Kategori, Kullanici
+from app.modeller import Hesap, Islem, Kategori, Kullanici
 from app.semalar import (
     AylikIslemSayisiCikti,
-    KategoriCikti,
     KategoriGirdi,
+    YonetimKategoriCikti,
+    YonetimKategoriGuncelleGirdi,
     YonetimOzetCikti,
     kategori_adi_norm,
 )
@@ -32,26 +32,6 @@ def _son_alti_ay() -> list[str]:
     return aylar
 
 
-def _varsayilan_kullanim_sayisi(db: Session, kategori_id: int) -> int:
-    islem_kullanim = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Islem)
-            .where(Islem.kategori_id == kategori_id)
-        )
-        or 0
-    )
-    butce_kullanim = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Butce)
-            .where(Butce.kategori_id == kategori_id)
-        )
-        or 0
-    )
-    return islem_kullanim + butce_kullanim
-
-
 def _varsayilan_cakisma_denetle(
     db: Session, ad: str, tur: str, haric_id: int | None = None
 ) -> None:
@@ -64,87 +44,71 @@ def _varsayilan_cakisma_denetle(
         if haric_id is not None and mevcut.id == haric_id:
             continue
         if kategori_adi_norm(mevcut.ad) == hedef_norm:
+            if mevcut.aktif:
+                mesaj = "Bu türde aynı isimde bir varsayılan kategori zaten mevcut"
+            else:
+                mesaj = (
+                    "Bu türde aynı isimde arşivlenmiş bir varsayılan kategori zaten "
+                    "mevcut; yenisini eklemek yerine arşivden yeniden aktifleştirebilirsiniz"
+                )
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Bu türde aynı isimde bir varsayılan kategori zaten mevcut",
+                detail=mesaj,
             )
 
 
-@router.get("/kategoriler", response_model=list[KategoriCikti])
+def _yonetim_kategori_cikti(kategori: Kategori) -> YonetimKategoriCikti:
+    return YonetimKategoriCikti(
+        id=kategori.id,
+        ad=kategori.ad,
+        tur=kategori.tur,
+        varsayilan=True,
+        aktif=kategori.aktif,
+    )
+
+
+@router.get("/kategoriler", response_model=list[YonetimKategoriCikti])
 def varsayilan_kategoriler(
     _yonetici: Kullanici = Depends(yonetici_gerekli),
     db: Session = Depends(get_db),
-) -> list[KategoriCikti]:
+) -> list[YonetimKategoriCikti]:
+    """Varsayılan kategorileri döndürür; kullanıcı işlem/bütçe sayılarını sorgulamaz."""
     stmt = (
         select(Kategori)
         .where(Kategori.kullanici_id.is_(None))
-        .order_by(Kategori.tur, Kategori.ad)
+        .order_by(Kategori.aktif.desc(), Kategori.tur, Kategori.ad)
     )
     kategoriler = list(db.execute(stmt).scalars().all())
-    idler = [k.id for k in kategoriler]
-    kullanim: dict[int, int] = {}
-    if idler:
-        for satir in db.execute(
-            select(Islem.kategori_id, func.count(Islem.id).label("adet"))
-            .where(Islem.kategori_id.in_(idler))
-            .group_by(Islem.kategori_id)
-        ).all():
-            kullanim[satir.kategori_id] = kullanim.get(satir.kategori_id, 0) + int(
-                satir.adet
-            )
-        for satir in db.execute(
-            select(Butce.kategori_id, func.count(Butce.id).label("adet"))
-            .where(Butce.kategori_id.in_(idler))
-            .group_by(Butce.kategori_id)
-        ).all():
-            kullanim[satir.kategori_id] = kullanim.get(satir.kategori_id, 0) + int(
-                satir.adet
-            )
-
-    return [
-        KategoriCikti(
-            id=k.id,
-            ad=k.ad,
-            tur=k.tur,
-            varsayilan=True,
-            kullanim_sayisi=kullanim.get(k.id, 0),
-        )
-        for k in kategoriler
-    ]
+    return [_yonetim_kategori_cikti(k) for k in kategoriler]
 
 
 @router.post(
     "/kategoriler",
-    response_model=KategoriCikti,
+    response_model=YonetimKategoriCikti,
     status_code=status.HTTP_201_CREATED,
 )
 def varsayilan_kategori_ekle(
     veri: KategoriGirdi,
     _yonetici: Kullanici = Depends(yonetici_gerekli),
     db: Session = Depends(get_db),
-) -> KategoriCikti:
+) -> YonetimKategoriCikti:
     _varsayilan_cakisma_denetle(db, veri.ad, veri.tur)
 
-    kategori = Kategori(kullanici_id=None, ad=veri.ad, tur=veri.tur)
+    kategori = Kategori(kullanici_id=None, ad=veri.ad, tur=veri.tur, aktif=True)
     db.add(kategori)
     db.commit()
     db.refresh(kategori)
-    return KategoriCikti(
-        id=kategori.id,
-        ad=kategori.ad,
-        tur=kategori.tur,
-        varsayilan=True,
-        kullanim_sayisi=0,
-    )
+    return _yonetim_kategori_cikti(kategori)
 
 
-@router.put("/kategoriler/{kategori_id}", response_model=KategoriCikti)
+@router.put("/kategoriler/{kategori_id}", response_model=YonetimKategoriCikti)
 def varsayilan_kategori_guncelle(
     kategori_id: int,
-    veri: KategoriGirdi,
+    veri: YonetimKategoriGuncelleGirdi,
     _yonetici: Kullanici = Depends(yonetici_gerekli),
     db: Session = Depends(get_db),
-) -> KategoriCikti:
+) -> YonetimKategoriCikti:
+    """Varsayılan kategorinin adını günceller; tür değişikliği gizlilik gereği her zaman kapalıdır."""
     kategori = db.get(Kategori, kategori_id)
     if kategori is None or kategori.kullanici_id is not None:
         raise HTTPException(
@@ -152,37 +116,43 @@ def varsayilan_kategori_guncelle(
             detail="Varsayılan kategori bulunamadı",
         )
 
-    kullanim = _varsayilan_kullanim_sayisi(db, kategori_id)
-    if kullanim > 0 and veri.tur != kategori.tur:
+    if not kategori.aktif:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="İşlem veya bütçe geçmişi bulunan kategorinin türü değiştirilemez",
+            detail="Arşivlenmiş varsayılan kategori düzenlenemez; önce yeniden aktifleştirin",
         )
 
-    _varsayilan_cakisma_denetle(db, veri.ad, veri.tur, haric_id=kategori_id)
+    if veri.tur is not None and veri.tur != kategori.tur:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Varsayılan kategorinin türü sonradan değiştirilemez; farklı tür "
+                "için yeni kategori ekleyip eskisini arşivleyin"
+            ),
+        )
+
+    _varsayilan_cakisma_denetle(db, veri.ad, kategori.tur, haric_id=kategori_id)
 
     kategori.ad = veri.ad
-    kategori.tur = veri.tur
     db.commit()
     db.refresh(kategori)
-    return KategoriCikti(
-        id=kategori.id,
-        ad=kategori.ad,
-        tur=kategori.tur,
-        varsayilan=True,
-        kullanim_sayisi=kullanim,
-    )
+    return _yonetim_kategori_cikti(kategori)
 
 
 @router.delete(
     "/kategoriler/{kategori_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def varsayilan_kategori_sil(
+def varsayilan_kategori_arsivle(
     kategori_id: int,
     _yonetici: Kullanici = Depends(yonetici_gerekli),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Varsayılan kategoriyi fiziksel silmek yerine pasife alır (soft delete).
+
+    Kullanıcı kayıtlarını hiç sorgulamadığı için gizlilik sızıntısı oluşturmaz
+    ve mevcut kullanıcıların geçmiş işlem/bütçelerini bozmaz.
+    """
     kategori = db.get(Kategori, kategori_id)
     if kategori is None or kategori.kullanici_id is not None:
         raise HTTPException(
@@ -190,22 +160,33 @@ def varsayilan_kategori_sil(
             detail="Varsayılan kategori bulunamadı",
         )
 
-    if _varsayilan_kullanim_sayisi(db, kategori_id) > 0:
+    kategori.aktif = False
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch(
+    "/kategoriler/{kategori_id}/aktiflestir",
+    response_model=YonetimKategoriCikti,
+)
+def varsayilan_kategori_aktiflestir(
+    kategori_id: int,
+    _yonetici: Kullanici = Depends(yonetici_gerekli),
+    db: Session = Depends(get_db),
+) -> YonetimKategoriCikti:
+    """Arşivlenmiş bir varsayılan kategoriyi yeniden aktif hâle getirir."""
+    kategori = db.get(Kategori, kategori_id)
+    if kategori is None or kategori.kullanici_id is not None:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Bu kategori mevcut işlem veya bütçelerde kullanıldığı için silinemez",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Varsayılan kategori bulunamadı",
         )
 
-    db.delete(kategori)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Bu kategori mevcut kayıtlarla ilişkili olduğu için silinemez",
-        ) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    _varsayilan_cakisma_denetle(db, kategori.ad, kategori.tur, haric_id=kategori_id)
+    kategori.aktif = True
+    db.commit()
+    db.refresh(kategori)
+    return _yonetim_kategori_cikti(kategori)
 
 
 @router.get("/ozet", response_model=YonetimOzetCikti)
@@ -223,7 +204,11 @@ def sistem_ozeti(
         db.scalar(
             select(func.count())
             .select_from(Kategori)
-            .where(Kategori.kullanici_id.is_(None), Kategori.tur == "gelir")
+            .where(
+                Kategori.kullanici_id.is_(None),
+                Kategori.aktif.is_(True),
+                Kategori.tur == "gelir",
+            )
         )
         or 0
     )
@@ -231,7 +216,11 @@ def sistem_ozeti(
         db.scalar(
             select(func.count())
             .select_from(Kategori)
-            .where(Kategori.kullanici_id.is_(None), Kategori.tur == "gider")
+            .where(
+                Kategori.kullanici_id.is_(None),
+                Kategori.aktif.is_(True),
+                Kategori.tur == "gider",
+            )
         )
         or 0
     )

@@ -5,12 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ayarlar import ayarlar
 from app.rotalar import auth, butceler, hesaplar, islemler, kategoriler, raporlar, yonetim
-from app.veritabani import Base, engine
+from app.veritabani import Base, engine, sema_guncelle
 
 
 @asynccontextmanager
 async def yasam_dongusu(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    sema_guncelle(engine)
     yield
 
 

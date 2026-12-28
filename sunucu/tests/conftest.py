@@ -58,17 +58,17 @@ def hazir_veriler(db_session: Session):
         sifre_ozeti=sifre_ozetle("Admin123!"),
         rol="yonetici",
     )
-    ayse = Kullanici(
-        kullanici_adi="ayse",
-        sifre_ozeti=sifre_ozetle("Ayse123!"),
+    ali = Kullanici(
+        kullanici_adi="ali",
+        sifre_ozeti=sifre_ozetle("Ali123!"),
         rol="kullanici",
     )
-    mehmet = Kullanici(
-        kullanici_adi="mehmet",
-        sifre_ozeti=sifre_ozetle("Mehmet123!"),
+    eren = Kullanici(
+        kullanici_adi="eren",
+        sifre_ozeti=sifre_ozetle("Eren123!"),
         rol="kullanici",
     )
-    db_session.add_all([admin, ayse, mehmet])
+    db_session.add_all([admin, ali, eren])
     db_session.flush()
 
     market = Kategori(kullanici_id=None, ad="Market", tur="gider")
@@ -79,11 +79,11 @@ def hazir_veriler(db_session: Session):
 
     return {
         "admin": admin,
-        "ayse": ayse,
-        "mehmet": mehmet,
+        "ali": ali,
+        "eren": eren,
         "admin_baslik": {"Authorization": f"Bearer {token_olustur(admin.id, 'yonetici')}"},
-        "ayse_baslik": {"Authorization": f"Bearer {token_olustur(ayse.id, 'kullanici')}"},
-        "mehmet_baslik": {"Authorization": f"Bearer {token_olustur(mehmet.id, 'kullanici')}"},
+        "ali_baslik": {"Authorization": f"Bearer {token_olustur(ali.id, 'kullanici')}"},
+        "eren_baslik": {"Authorization": f"Bearer {token_olustur(eren.id, 'kullanici')}"},
         "market_id": market.id,
         "ulasim_id": ulasim.id,
         "burs_id": burs.id,

@@ -1,17 +1,17 @@
 from fastapi.testclient import TestClient
 
 
-def _mehmet_kayitlarini_kur(client: TestClient, hazir_veriler):
-    mehmet = hazir_veriler["mehmet_baslik"]
+def _eren_kayitlarini_kur(client: TestClient, hazir_veriler):
+    eren = hazir_veriler["eren_baslik"]
     hesap = client.post(
         "/hesaplar",
-        json={"ad": "Mehmet Banka", "tur": "banka", "acilisKurus": 100000},
-        headers=mehmet,
+        json={"ad": "Eren Banka", "tur": "banka", "acilisKurus": 100000},
+        headers=eren,
     ).json()
     ozel_kat = client.post(
         "/kategoriler",
-        json={"ad": "Mehmet Özel", "tur": "gider"},
-        headers=mehmet,
+        json={"ad": "Eren Özel", "tur": "gider"},
+        headers=eren,
     ).json()
     islem = client.post(
         "/islemler",
@@ -20,9 +20,9 @@ def _mehmet_kayitlarini_kur(client: TestClient, hazir_veriler):
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 25000,
             "tarih": "2026-11-10",
-            "aciklama": "Mehmet alışveriş",
+            "aciklama": "Eren alışveriş",
         },
-        headers=mehmet,
+        headers=eren,
     ).json()
     butce = client.post(
         "/butceler",
@@ -31,32 +31,32 @@ def _mehmet_kayitlarini_kur(client: TestClient, hazir_veriler):
             "ay": "2026-11",
             "sinirKurus": 100000,
         },
-        headers=mehmet,
+        headers=eren,
     ).json()
     return hesap, ozel_kat, islem, butce
 
 
 def test_baskasinin_hesabina_erisim_404(client: TestClient, hazir_veriler):
-    hesap, _, _, _ = _mehmet_kayitlarini_kur(client, hazir_veriler)
-    ayse = hazir_veriler["ayse_baslik"]
+    hesap, _, _, _ = _eren_kayitlarini_kur(client, hazir_veriler)
+    ali = hazir_veriler["ali_baslik"]
 
-    assert client.get(f"/hesaplar/{hesap['id']}", headers=ayse).status_code == 404
+    assert client.get(f"/hesaplar/{hesap['id']}", headers=ali).status_code == 404
     assert (
         client.put(
             f"/hesaplar/{hesap['id']}",
             json={"ad": "Sızma", "tur": "nakit", "acilisKurus": 0},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 404
     )
-    assert client.delete(f"/hesaplar/{hesap['id']}", headers=ayse).status_code == 404
+    assert client.delete(f"/hesaplar/{hesap['id']}", headers=ali).status_code == 404
 
 
 def test_baskasinin_islemine_erisim_404(client: TestClient, hazir_veriler):
-    hesap, _, islem, _ = _mehmet_kayitlarini_kur(client, hazir_veriler)
-    ayse = hazir_veriler["ayse_baslik"]
+    hesap, _, islem, _ = _eren_kayitlarini_kur(client, hazir_veriler)
+    ali = hazir_veriler["ali_baslik"]
 
-    assert client.get(f"/islemler/{islem['id']}", headers=ayse).status_code == 404
+    assert client.get(f"/islemler/{islem['id']}", headers=ali).status_code == 404
     assert (
         client.put(
             f"/islemler/{islem['id']}",
@@ -67,36 +67,36 @@ def test_baskasinin_islemine_erisim_404(client: TestClient, hazir_veriler):
                 "tarih": "2026-11-11",
                 "aciklama": "Değiştir",
             },
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 404
     )
-    assert client.delete(f"/islemler/{islem['id']}", headers=ayse).status_code == 404
+    assert client.delete(f"/islemler/{islem['id']}", headers=ali).status_code == 404
 
 
 def test_baskasinin_hesabina_veya_kategorisine_islem_eklenemez_404(
     client: TestClient, hazir_veriler
 ):
-    mehmet_hesap, mehmet_kat, _, _ = _mehmet_kayitlarini_kur(client, hazir_veriler)
-    ayse = hazir_veriler["ayse_baslik"]
+    eren_hesap, eren_kat, _, _ = _eren_kayitlarini_kur(client, hazir_veriler)
+    ali = hazir_veriler["ali_baslik"]
 
-    ayse_hesap = client.post(
+    ali_hesap = client.post(
         "/hesaplar",
-        json={"ad": "Ayşe Nakit", "tur": "nakit", "acilisKurus": 50000},
-        headers=ayse,
+        json={"ad": "Ali Nakit", "tur": "nakit", "acilisKurus": 50000},
+        headers=ali,
     ).json()
 
     # Başkasının hesabına işlem ekleme -> 404
     cevap_hesap = client.post(
         "/islemler",
         json={
-            "hesapId": mehmet_hesap["id"],
+            "hesapId": eren_hesap["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 1000,
             "tarih": "2026-11-12",
             "aciklama": "Yabancı hesap",
         },
-        headers=ayse,
+        headers=ali,
     )
     assert cevap_hesap.status_code == 404
 
@@ -104,42 +104,42 @@ def test_baskasinin_hesabina_veya_kategorisine_islem_eklenemez_404(
     cevap_kat = client.post(
         "/islemler",
         json={
-            "hesapId": ayse_hesap["id"],
-            "kategoriId": mehmet_kat["id"],
+            "hesapId": ali_hesap["id"],
+            "kategoriId": eren_kat["id"],
             "tutarKurus": 1000,
             "tarih": "2026-11-12",
             "aciklama": "Yabancı kategori",
         },
-        headers=ayse,
+        headers=ali,
     )
     assert cevap_kat.status_code == 404
 
 
 def test_baskasinin_butcesine_erisim_404(client: TestClient, hazir_veriler):
-    _, mehmet_kat, _, butce = _mehmet_kayitlarini_kur(client, hazir_veriler)
-    ayse = hazir_veriler["ayse_baslik"]
+    _, eren_kat, _, butce = _eren_kayitlarini_kur(client, hazir_veriler)
+    ali = hazir_veriler["ali_baslik"]
 
-    assert client.get(f"/butceler/{butce['id']}", headers=ayse).status_code == 404
+    assert client.get(f"/butceler/{butce['id']}", headers=ali).status_code == 404
     assert (
         client.put(
             f"/butceler/{butce['id']}",
             json={"sinirKurus": 99999},
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 404
     )
-    assert client.delete(f"/butceler/{butce['id']}", headers=ayse).status_code == 404
+    assert client.delete(f"/butceler/{butce['id']}", headers=ali).status_code == 404
 
     # Başkasının özel kategorisine bütçe ekleme -> 404
     assert (
         client.post(
             "/butceler",
             json={
-                "kategoriId": mehmet_kat["id"],
+                "kategoriId": eren_kat["id"],
                 "ay": "2026-11",
                 "sinirKurus": 50000,
             },
-            headers=ayse,
+            headers=ali,
         ).status_code
         == 404
     )

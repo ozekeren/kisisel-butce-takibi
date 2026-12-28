@@ -24,6 +24,11 @@ export function IslemFormuSayfasi() {
 
   const [hesapId, setHesapId] = useState('');
   const [kategoriId, setKategoriId] = useState('');
+  const [mevcutKategori, setMevcutKategori] = useState<{
+    id: number;
+    ad: string;
+    tur: 'gelir' | 'gider';
+  } | null>(null);
   const [tutarMetin, setTutarMetin] = useState('');
   const [tarih, setTarih] = useState(bugununTarihi);
   const [aciklama, setAciklama] = useState('');
@@ -43,7 +48,14 @@ export function IslemFormuSayfasi() {
 
   useEffect(() => {
     if (!duzenlemeModu || !id) {
+      setHesapId('');
+      setKategoriId('');
+      setMevcutKategori(null);
+      setTutarMetin('');
+      setTarih(bugununTarihi());
+      setAciklama('');
       setDetayHata(null);
+      setHata(null);
       setYukleniyorDetay(false);
       return;
     }
@@ -60,6 +72,11 @@ export function IslemFormuSayfasi() {
         if (denetleyici.signal.aborted) return;
         setHesapId(String(islem.hesapId));
         setKategoriId(String(islem.kategoriId));
+        setMevcutKategori({
+          id: islem.kategoriId,
+          ad: islem.kategoriAdi,
+          tur: islem.kategoriTuru,
+        });
         setTutarMetin(kurusInputMetni(islem.tutarKurus));
         setTarih(islem.tarih);
         setAciklama(islem.aciklama);
@@ -116,6 +133,12 @@ export function IslemFormuSayfasi() {
 
   const hesaplar = hesaplarDurum.veri ?? [];
   const kategoriler = kategorilerDurum.veri ?? [];
+  const arsivliMevcutKategori =
+    duzenlemeModu &&
+    mevcutKategori &&
+    !kategoriler.some((k) => k.id === mevcutKategori.id)
+      ? mevcutKategori
+      : null;
 
   return (
     <div className="sayfa-yigin">
@@ -181,6 +204,13 @@ export function IslemFormuSayfasi() {
                 required
               >
                 <option value="">Kategori seçin...</option>
+                {arsivliMevcutKategori && (
+                  <option value={String(arsivliMevcutKategori.id)}>
+                    {arsivliMevcutKategori.ad} —{' '}
+                    {arsivliMevcutKategori.tur === 'gelir' ? 'Gelir' : 'Gider'}{' '}
+                    (Arşivli)
+                  </option>
+                )}
                 {kategoriler.map((k) => (
                   <option key={k.id} value={String(k.id)}>
                     {k.ad} — {k.tur === 'gelir' ? 'Gelir' : 'Gider'}

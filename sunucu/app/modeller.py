@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.veritabani import Base
@@ -50,6 +50,7 @@ class Kategori(Base):
     )  # NULL ise sistem varsayılan kategorisidir
     ad: Mapped[str] = mapped_column(String(100))
     tur: Mapped[str] = mapped_column(String(20))  # gelir | gider
+    aktif: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
 
     kullanici: Mapped["Kullanici | None"] = relationship(back_populates="kategoriler")
     islemler: Mapped[list["Islem"]] = relationship(back_populates="kategori")

@@ -2,28 +2,28 @@ from fastapi.testclient import TestClient
 
 
 def test_cift_butce_409(client: TestClient, hazir_veriler):
-    ayse = hazir_veriler["ayse_baslik"]
+    ali = hazir_veriler["ali_baslik"]
     govde = {
         "kategoriId": hazir_veriler["market_id"],
         "ay": "2026-11",
         "sinirKurus": 100000,
     }
-    ilk = client.post("/butceler", json=govde, headers=ayse)
+    ilk = client.post("/butceler", json=govde, headers=ali)
     assert ilk.status_code == 201
 
-    ikinci = client.post("/butceler", json=govde, headers=ayse)
+    ikinci = client.post("/butceler", json=govde, headers=ali)
     assert ikinci.status_code == 409
 
 
 def test_gecersiz_ay_bicimi_422(client: TestClient, hazir_veriler):
-    ayse = hazir_veriler["ayse_baslik"]
-    assert client.get("/raporlar/aylik?ay=2026-1", headers=ayse).status_code == 422
-    assert client.get("/raporlar/aylik?ay=2026-13", headers=ayse).status_code == 422
-    assert client.get("/butceler?ay=gecersiz", headers=ayse).status_code == 422
+    ali = hazir_veriler["ali_baslik"]
+    assert client.get("/raporlar/aylik?ay=2026-1", headers=ali).status_code == 422
+    assert client.get("/raporlar/aylik?ay=2026-13", headers=ali).status_code == 422
+    assert client.get("/butceler?ay=gecersiz", headers=ali).status_code == 422
 
 
 def test_gelir_kategorisine_butce_422(client: TestClient, hazir_veriler):
-    ayse = hazir_veriler["ayse_baslik"]
+    ali = hazir_veriler["ali_baslik"]
     cevap = client.post(
         "/butceler",
         json={
@@ -31,13 +31,13 @@ def test_gelir_kategorisine_butce_422(client: TestClient, hazir_veriler):
             "ay": "2026-11",
             "sinirKurus": 100000,
         },
-        headers=ayse,
+        headers=ali,
     )
     assert cevap.status_code == 422
 
 
 def test_sifir_ve_negatif_butce_siniri_422(client: TestClient, hazir_veriler):
-    ayse = hazir_veriler["ayse_baslik"]
+    ali = hazir_veriler["ali_baslik"]
 
     for gecersiz in (0, -5000):
         cevap = client.post(
@@ -47,7 +47,7 @@ def test_sifir_ve_negatif_butce_siniri_422(client: TestClient, hazir_veriler):
                 "ay": "2026-11",
                 "sinirKurus": gecersiz,
             },
-            headers=ayse,
+            headers=ali,
         )
         assert cevap.status_code == 422
 
@@ -58,14 +58,14 @@ def test_sifir_ve_negatif_butce_siniri_422(client: TestClient, hazir_veriler):
             "ay": "2026-11",
             "sinirKurus": 100000,
         },
-        headers=ayse,
+        headers=ali,
     ).json()
 
     for gecersiz in (0, -1):
         guncelle = client.put(
             f"/butceler/{butce['id']}",
             json={"sinirKurus": gecersiz},
-            headers=ayse,
+            headers=ali,
         )
         assert guncelle.status_code == 422
 
@@ -73,53 +73,53 @@ def test_sifir_ve_negatif_butce_siniri_422(client: TestClient, hazir_veriler):
 def test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar(
     client: TestClient, hazir_veriler
 ):
-    ayse = hazir_veriler["ayse_baslik"]
-    mehmet = hazir_veriler["mehmet_baslik"]
+    ali = hazir_veriler["ali_baslik"]
+    eren = hazir_veriler["eren_baslik"]
 
-    ayse_hesap = client.post(
+    ali_hesap = client.post(
         "/hesaplar",
-        json={"ad": "Ayşe", "tur": "banka", "acilisKurus": 0},
-        headers=ayse,
+        json={"ad": "Ali", "tur": "banka", "acilisKurus": 0},
+        headers=ali,
     ).json()
-    mehmet_hesap = client.post(
+    eren_hesap = client.post(
         "/hesaplar",
-        json={"ad": "Mehmet", "tur": "banka", "acilisKurus": 0},
-        headers=mehmet,
+        json={"ad": "Eren", "tur": "banka", "acilisKurus": 0},
+        headers=eren,
     ).json()
 
-    # Ayşe: +3000 TL burs, -850 TL market (2026-11), -500 TL başka ay (2026-10)
+    # Ali: +3000 TL burs, -850 TL market (2026-11), -500 TL başka ay (2026-10)
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_hesap["id"],
+            "hesapId": ali_hesap["id"],
             "kategoriId": hazir_veriler["burs_id"],
             "tutarKurus": 300000,
             "tarih": "2026-11-02",
             "aciklama": "Burs",
         },
-        headers=ayse,
+        headers=ali,
     )
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_hesap["id"],
+            "hesapId": ali_hesap["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 85000,
             "tarih": "2026-11-12",
             "aciklama": "Market",
         },
-        headers=ayse,
+        headers=ali,
     )
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_hesap["id"],
+            "hesapId": ali_hesap["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 50000,
             "tarih": "2026-10-20",
             "aciklama": "Geçen ay",
         },
-        headers=ayse,
+        headers=ali,
     )
     client.post(
         "/butceler",
@@ -128,23 +128,23 @@ def test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar(
             "ay": "2026-11",
             "sinirKurus": 100000,
         },
-        headers=ayse,
+        headers=ali,
     )
 
-    # Mehmet: aynı ayda büyük harcama — Ayşe'nin raporuna kesinlikle karışmamalı
+    # Eren: aynı ayda büyük harcama — Ali'nin raporuna kesinlikle karışmamalı
     client.post(
         "/islemler",
         json={
-            "hesapId": mehmet_hesap["id"],
+            "hesapId": eren_hesap["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 999900,
             "tarih": "2026-11-15",
-            "aciklama": "Mehmet harcama",
+            "aciklama": "Eren harcama",
         },
-        headers=mehmet,
+        headers=eren,
     )
 
-    rapor = client.get("/raporlar/aylik?ay=2026-11", headers=ayse)
+    rapor = client.get("/raporlar/aylik?ay=2026-11", headers=ali)
     assert rapor.status_code == 200
     veri = rapor.json()
     assert veri["toplamGelirKurus"] == 300000
@@ -156,11 +156,11 @@ def test_aylik_rapor_kullanicilari_izole_eder_ve_dogru_toplar(
 
 
 def test_islem_guncelleme_ve_silme(client: TestClient, hazir_veriler):
-    ayse = hazir_veriler["ayse_baslik"]
+    ali = hazir_veriler["ali_baslik"]
     hesap = client.post(
         "/hesaplar",
         json={"ad": "Kart", "tur": "kredi", "acilisKurus": 0},
-        headers=ayse,
+        headers=ali,
     ).json()
 
     eklenen = client.post(
@@ -172,7 +172,7 @@ def test_islem_guncelleme_ve_silme(client: TestClient, hazir_veriler):
             "tarih": "2026-11-05",
             "aciklama": "İlk",
         },
-        headers=ayse,
+        headers=ali,
     ).json()
 
     guncel = client.put(
@@ -184,110 +184,110 @@ def test_islem_guncelleme_ve_silme(client: TestClient, hazir_veriler):
             "tarih": "2026-11-06",
             "aciklama": "Güncel",
         },
-        headers=ayse,
+        headers=ali,
     )
     assert guncel.status_code == 200
     assert guncel.json()["tutarKurus"] == 2500
     assert guncel.json()["aciklama"] == "Güncel"
 
-    sil = client.delete(f"/islemler/{eklenen['id']}", headers=ayse)
+    sil = client.delete(f"/islemler/{eklenen['id']}", headers=ali)
     assert sil.status_code == 204
-    assert client.get(f"/islemler/{eklenen['id']}", headers=ayse).status_code == 404
+    assert client.get(f"/islemler/{eklenen['id']}", headers=ali).status_code == 404
 
 
 def test_rapor_egilim_alti_ay_hesap_akisi_ve_izolasyon(
     client: TestClient, hazir_veriler
 ):
-    ayse = hazir_veriler["ayse_baslik"]
-    mehmet = hazir_veriler["mehmet_baslik"]
+    ali = hazir_veriler["ali_baslik"]
+    eren = hazir_veriler["eren_baslik"]
 
-    ayse_banka = client.post(
+    ali_banka = client.post(
         "/hesaplar",
-        json={"ad": "Ayşe Banka", "tur": "banka", "acilisKurus": 0},
-        headers=ayse,
+        json={"ad": "Ali Banka", "tur": "banka", "acilisKurus": 0},
+        headers=ali,
     ).json()
-    ayse_kart = client.post(
+    ali_kart = client.post(
         "/hesaplar",
-        json={"ad": "Ayşe Kart", "tur": "kredi", "acilisKurus": 0},
-        headers=ayse,
+        json={"ad": "Ali Kart", "tur": "kredi", "acilisKurus": 0},
+        headers=ali,
     ).json()
-    mehmet_banka = client.post(
+    eren_banka = client.post(
         "/hesaplar",
-        json={"ad": "Mehmet Banka", "tur": "banka", "acilisKurus": 0},
-        headers=mehmet,
+        json={"ad": "Eren Banka", "tur": "banka", "acilisKurus": 0},
+        headers=eren,
     ).json()
 
-    # Ayşe Kasım 2026: +2000 TL, -600 TL
+    # Ali Kasım 2026: +2000 TL, -600 TL
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_banka["id"],
+            "hesapId": ali_banka["id"],
             "kategoriId": hazir_veriler["burs_id"],
             "tutarKurus": 200000,
             "tarih": "2026-11-05",
             "aciklama": "Kasım burs",
         },
-        headers=ayse,
+        headers=ali,
     )
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_kart["id"],
+            "hesapId": ali_kart["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 60000,
             "tarih": "2026-11-12",
             "aciklama": "Kasım market",
         },
-        headers=ayse,
+        headers=ali,
     )
-    # Ayşe Aralık 2026: Banka +3000 / -500, Kart -1000
+    # Ali Aralık 2026: Banka +3000 / -500, Kart -1000
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_banka["id"],
+            "hesapId": ali_banka["id"],
             "kategoriId": hazir_veriler["burs_id"],
             "tutarKurus": 300000,
             "tarih": "2026-12-02",
             "aciklama": "Aralık burs",
         },
-        headers=ayse,
+        headers=ali,
     )
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_banka["id"],
+            "hesapId": ali_banka["id"],
             "kategoriId": hazir_veriler["ulasim_id"],
             "tutarKurus": 50000,
             "tarih": "2026-12-08",
             "aciklama": "Aralık ulaşım",
         },
-        headers=ayse,
+        headers=ali,
     )
     client.post(
         "/islemler",
         json={
-            "hesapId": ayse_kart["id"],
+            "hesapId": ali_kart["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 100000,
             "tarih": "2026-12-15",
             "aciklama": "Aralık market",
         },
-        headers=ayse,
+        headers=ali,
     )
-    # Mehmet Aralık 2026: Ayşe'nin raporuna kesinlikle karışmamalı
+    # Eren Aralık 2026: Ali'nin raporuna kesinlikle karışmamalı
     client.post(
         "/islemler",
         json={
-            "hesapId": mehmet_banka["id"],
+            "hesapId": eren_banka["id"],
             "kategoriId": hazir_veriler["market_id"],
             "tutarKurus": 888800,
             "tarih": "2026-12-10",
-            "aciklama": "Mehmet gider",
+            "aciklama": "Eren gider",
         },
-        headers=mehmet,
+        headers=eren,
     )
 
-    cevap = client.get("/raporlar/egilim?ay=2026-12", headers=ayse)
+    cevap = client.get("/raporlar/egilim?ay=2026-12", headers=ali)
     assert cevap.status_code == 200
     veri = cevap.json()
     assert veri["ay"] == "2026-12"
@@ -314,21 +314,21 @@ def test_rapor_egilim_alti_ay_hesap_akisi_ve_izolasyon(
     assert seri[5]["netKurus"] == 150000
 
     akislar = {h["hesapAdi"]: h for h in veri["hesapAkislari"]}
-    assert set(akislar.keys()) == {"Ayşe Banka", "Ayşe Kart"}
-    assert akislar["Ayşe Banka"]["gelirKurus"] == 300000
-    assert akislar["Ayşe Banka"]["giderKurus"] == 50000
-    assert akislar["Ayşe Banka"]["netKurus"] == 250000
-    assert akislar["Ayşe Kart"]["gelirKurus"] == 0
-    assert akislar["Ayşe Kart"]["giderKurus"] == 100000
-    assert akislar["Ayşe Kart"]["netKurus"] == -100000
+    assert set(akislar.keys()) == {"Ali Banka", "Ali Kart"}
+    assert akislar["Ali Banka"]["gelirKurus"] == 300000
+    assert akislar["Ali Banka"]["giderKurus"] == 50000
+    assert akislar["Ali Banka"]["netKurus"] == 250000
+    assert akislar["Ali Kart"]["gelirKurus"] == 0
+    assert akislar["Ali Kart"]["giderKurus"] == 100000
+    assert akislar["Ali Kart"]["netKurus"] == -100000
 
     # Geçersiz ay veya aySayisi -> 422
-    assert client.get("/raporlar/egilim?ay=2026-1", headers=ayse).status_code == 422
+    assert client.get("/raporlar/egilim?ay=2026-1", headers=ali).status_code == 422
     assert (
-        client.get("/raporlar/egilim?ay=2026-12&aySayisi=1", headers=ayse).status_code
+        client.get("/raporlar/egilim?ay=2026-12&aySayisi=1", headers=ali).status_code
         == 422
     )
     assert (
-        client.get("/raporlar/egilim?ay=2026-12&aySayisi=13", headers=ayse).status_code
+        client.get("/raporlar/egilim?ay=2026-12&aySayisi=13", headers=ali).status_code
         == 422
     )

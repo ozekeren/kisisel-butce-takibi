@@ -18,8 +18,8 @@ Verinin tamamı kişiseldir: bir kullanıcı başka bir kullanıcının tek bir 
 | Rol | Kullanıcı adı | Şifre | Ne yapabilir? |
 | :--- | :--- | :--- | :--- |
 | Yönetici | `admin` | `Admin123!` | Varsayılan kategorileri yönetir, anonim sistem özetini görür |
-| Kullanıcı | `ayse` | `Ayse123!` | Kendi hesap, kategori, işlem, bütçe ve raporlarını yönetir (3 aylık örnek veri) |
-| Kullanıcı | `mehmet` | `Mehmet123!` | İkinci standart kullanıcı; sahiplik (`404`) ve rapor izolasyonu denemeleri için |
+| Kullanıcı | `ali` | `Ali123!` | Kendi hesap, kategori, işlem, bütçe ve raporlarını yönetir (3 aylık örnek veri) |
+| Kullanıcı | `eren` | `Eren123!` | İkinci standart kullanıcı; sahiplik (`404`) ve rapor izolasyonu denemeleri için |
 
 Yönetici, kullanıcıların kişisel işlemlerini ve hesaplarını göremez; bu bilinçli bir gizlilik kararıdır.
 
@@ -112,7 +112,7 @@ Uygulama <http://localhost:5173> adresinde açılır.
 - **`venv\Scripts` klasörü oluşmadı (Windows):** `python` komutu farklı bir dağıtımı (ör. MSYS2) açıyor olabilir. python.org sürümünün tam yoluyla oluşturun; örneğin:
   `& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv venv`
 - **Girişte `429` geldi:** Aynı IP'den bir dakika içinde 10'dan fazla giriş isteği gönderilmiştir (başarılı girişler de sayılır). Bir dakika bekleyin veya yanıtın `Retry-After` başlığındaki süre kadar bekleyip tekrar deneyin.
-- **Docker'da yerel hesabım görünmüyor:** Docker konteyneri yerel `sunucu/butce.db` dosyasını değil, kendi kalıcı `butce_veri` hacmini kullanır ve temiz tohum hesaplarıyla (`admin`, `ayse`, `mehmet`) başlar.
+- **Docker'da yerel hesabım görünmüyor:** Docker konteyneri yerel `sunucu/butce.db` dosyasını değil, kendi kalıcı `butce_veri` hacmini kullanır ve temiz tohum hesaplarıyla (`admin`, `ali`, `eren`) başlar.
 
 ## Testler ve derleme doğrulaması
 
@@ -122,7 +122,7 @@ Uygulama <http://localhost:5173> adresinde açılır.
 .\venv\Scripts\python -m pytest -v
 ```
 
-macOS / Linux'ta sanal ortam aktifken `pytest -v`. **33 test** vardır (auth, çift yönlü rol `403`, iki kullanıcılı sahiplik `404`, nakit bakiye `422`, hesap tekillik ve tür/açılış kilidi `409`, kategori tekillik/düzenleme/silme `409`, sayfalama başlıkları, aylık rapor ve 6 aylık eğilim, bütçe tekilliği `409`, `E1` hız sınırı `429` / güvenlik başlıkları / kaskad hesap silme). Testler bellek içi SQLite kullanır; yerel `butce.db` dosyasına dokunmaz.
+macOS / Linux'ta sanal ortam aktifken `pytest -v`. **33 test** vardır (auth, çift yönlü rol `403`, iki kullanıcılı sahiplik `404`, nakit bakiye `422`, hesap tekillik ve tür/açılış kilidi `409`, kişisel kategori tekillik/düzenleme/silme `409`, varsayılan kategori arşivleme/aktifleştirme ve tür kilidi, sayfalama başlıkları, aylık rapor ve 6 aylık eğilim, bütçe tekilliği `409`, `E1` hız sınırı `429` / güvenlik başlıkları / kaskad hesap silme). Testler bellek içi SQLite kullanır; yerel `butce.db` dosyasına dokunmaz.
 
 `istemci` klasöründe tip denetimi ve üretim derlemesi:
 
@@ -144,17 +144,19 @@ Tutarlar kuruş cinsinden tam sayıdır (`12,50 TL` → `1250`). Aylar `YYYY-AA`
 | `DELETE /auth/ben` | Kullanıcı | Mevcut şifre onayıyla kullanıcı hesabını tüm verileriyle tek işlemde siler (`204`); yanlış şifre `401`, yönetici `403` |
 | `GET, POST /hesaplar` | Kullanıcı | Hesapları güncel bakiyeyle listeler / yeni hesap ekler (`201`); aynı ad+türde `409` |
 | `GET, PUT, DELETE /hesaplar/{hesap_id}` | Sahibi | Hesap detayı, güncelleme veya işlemleriyle birlikte silme (`204`); işlem geçmişi varsa tür/açılış değişikliği `409` |
-| `GET, POST /kategoriler` | Kullanıcı | Varsayılan + kişisel kategoriler / yeni kişisel kategori (`201`); aynı ad+türde `409` |
+| `GET, POST /kategoriler` | Kullanıcı | Aktif varsayılan + kişisel kategoriler (`?arsivli=true` kullanıcının geçmişte kullandığı arşivlileri de döner) / yeni kişisel kategori (`201`, çakışmada `409`) |
 | `PUT, DELETE /kategoriler/{kategori_id}` | Sahibi | Kişisel kategori düzenle/sil (`204`); varsayılan kategori `403`, kullanımda/çakışmada `409` |
 | `GET /islemler` | Kullanıcı | `baslangic`, `bitis`, `hesapId`, `kategoriId`, `tur`, `sayfa`, `boyut` filtreli liste; başlıklar: `X-Toplam-Kayit`, `X-Mevcut-Sayfa`, `X-Toplam-Sayfa` |
-| `POST /islemler` | Kullanıcı | Yeni işlem (`201`); tutar `<= 0` veya nakit bakiye `< 0` ise `422`, yabancı hesap/kategori `404` |
+| `POST /islemler` | Kullanıcı | Yeni işlem (`201`); tutar `<= 0`, arşivli kategori veya nakit bakiye `< 0` ise `422`, yabancı hesap/kategori `404` |
 | `GET, PUT, DELETE /islemler/{islem_id}` | Sahibi | Tek işlemi okur, günceller veya siler (`204`); nakit bakiyeyi negatife düşüren değişiklik/silme `422` |
-| `GET, POST /butceler` | Kullanıcı | `?ay=` ile aylık bütçeleri listeler / yeni bütçe ekler (`201`); gelir kategorisi veya sınır `<= 0` için `422`, çift bütçe `409` |
+| `GET, POST /butceler` | Kullanıcı | `?ay=` ile aylık bütçeleri listeler / yeni bütçe ekler (`201`); gelir kategorisi, arşivli kategori veya sınır `<= 0` için `422`, çift bütçe `409` |
 | `GET, PUT, DELETE /butceler/{butce_id}` | Sahibi | Tek bütçeyi okur, sınırını günceller veya siler (`204`) |
 | `GET /raporlar/aylik?ay=` | Kullanıcı | Seçili ayın gelir, gider, net toplamı, kategori dağılımı ve bütçe dolulukları |
 | `GET /raporlar/egilim?ay=&aySayisi=` | Kullanıcı | Son `N` aylık (`2–12`, varsayılan `6`) gelir/gider/net serisi, önceki ay kıyaslaması ve hesap bazlı nakit akışı |
-| `GET, POST /yonetim/kategoriler` | Yönetici | Varsayılan kategorileri listeler / yeni varsayılan kategori ekler (`201`, çakışmada `409`) |
-| `PUT, DELETE /yonetim/kategoriler/{kategori_id}` | Yönetici | Varsayılan kategoriyi günceller veya siler (`204`); kullanımdaysa tür değişikliği/silme `409` |
+| `GET, POST /yonetim/kategoriler` | Yönetici | Varsayılan kategorileri (`aktif`/`arşivli`, kullanım sayısı olmadan) listeler / yeni varsayılan kategori ekler (`201`, çakışmada `409`) |
+| `PUT /yonetim/kategoriler/{kategori_id}` | Yönetici | Aktif varsayılan kategorinin adını günceller (`200`, tüm kullanıcı geçmişini etkiler); tür değişikliği veya arşivli kategori düzenleme `409` |
+| `DELETE /yonetim/kategoriler/{kategori_id}` | Yönetici | Varsayılan kategoriyi fiziksel silmek yerine arşivler/pasife alır (`204`, soft delete — kullanım sorgusu yapmaz, geçmiş kayıtlar korunur) |
+| `PATCH /yonetim/kategoriler/{kategori_id}/aktiflestir` | Yönetici | Arşivlenmiş varsayılan kategoriyi yeniden aktifleştirir (`200`) |
 | `GET /yonetim/ozet` | Yönetici | Anonim sistem sayıları, son 6 aylık işlem adetleri ve varsayılan kategori dağılımı (kişisel veri dönmez) |
 | `GET /saglik` | Herkes | Sunucu sağlık kontrolü (`{"durum": "tamam"}`) |
 
@@ -163,8 +165,8 @@ Tutarlar kuruş cinsinden tam sayıdır (`12,50 TL` → `1250`). Aylar `YYYY-AA`
 - **`401 Unauthorized`:** Token eksik, bozuk veya süresi dolmuş; girişte ya da hesap silmede şifre hatalı.
 - **`403 Forbidden`:** Token geçerli ama rol/yetki yetersiz (normal kullanıcının `/yonetim/*` uçlarına veya varsayılan kategorileri değiştirme/silme işlemine erişimi; yöneticinin kişisel kullanıcı uçlarına veya `DELETE /auth/ben` ucuna erişimi).
 - **`404 Not Found`:** İstenen kayıt yok **ya da başka bir kullanıcıya ait**. Başkasının kaydı için `403` yerine `404` dönülerek kayıt numaralarının varlığının sızdırılması önlenir.
-- **`409 Conflict`:** Tekillik veya iş kuralı çakışması (mevcut kullanıcı adı, aynı ad ve türde ikinci hesap/kategori, aynı kategori ve ay için ikinci bütçe, işlem geçmişi olan hesabın türü/açılış bakiyesinin değiştirilmesi, işlem/bütçede kullanılan kategorinin türünün değiştirilmesi veya silinmesi).
-- **`422 Unprocessable Entity`:** Biçim veya iş kuralı doğrulama hatası (sıfır/negatif tutar veya bütçe sınırı, geçersiz `YYYY-AA` / `YYYY-AA-GG` biçimi, gelir kategorisine bütçe ekleme, nakit hesap bakiyesinin negatife düşmesi, geçersiz `sayfa`/`boyut` değeri).
+- **`409 Conflict`:** Tekillik veya iş kuralı çakışması (mevcut kullanıcı adı, aynı ad ve türde ikinci hesap/kategori, aynı kategori ve ay için ikinci bütçe, işlem geçmişi olan hesabın türü/açılış bakiyesinin değiştirilmesi, işlem/bütçede kullanılan kişisel kategorinin türünün değiştirilmesi veya silinmesi, varsayılan kategorinin türünün değiştirilmesi veya arşivli varsayılan kategorinin düzenlenmesi).
+- **`422 Unprocessable Entity`:** Biçim veya iş kuralı doğrulama hatası (sıfır/negatif tutar veya bütçe sınırı, geçersiz `YYYY-AA` / `YYYY-AA-GG` biçimi, gelir kategorisine bütçe ekleme, arşivlenmiş kategoriyle yeni işlem/bütçe ekleme, nakit hesap bakiyesinin negatife düşmesi, geçersiz `sayfa`/`boyut` değeri).
 - **`429 Too Many Requests`:** Giriş uç noktasında (`POST /auth/token`) IP başına hız sınırı aşıldı; yanıtın `Retry-After` başlığı kaç saniye beklenmesi gerektiğini bildirir.
 
 ## Ön yüz rotaları
@@ -179,7 +181,7 @@ Tutarlar kuruş cinsinden tam sayıdır (`12,50 TL` → `1250`). Aylar `YYYY-AA`
 | `/butceler` | Aylık Bütçeler (`?ay=YYYY-AA`) | Kullanıcı |
 | `/raporlar` | Aylık Raporlar ve 6 Aylık Eğilim Analizi (`?ay=YYYY-AA`) | Kullanıcı |
 | `/yonetim` | Yönetim Genel Bakış (anonim kartlar, 6 aylık işlem grafiği, kategori dağılımı) | Yönetici |
-| `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, düzenle, sil, ara, tür filtresi) | Yönetici |
+| `/yonetim/kategoriler` | Varsayılan Kategori Yönetimi (ekle, ad düzenle, arşivle/aktifleştir, ara, tür/durum filtresi) | Yönetici |
 
 ## Ek puan maddeleri nasıl denenir?
 
@@ -243,7 +245,7 @@ docker-compose.yml
 
 - **Aylık özet toplamının SQL ile hesaplanması (Z7 / E3):** Zorunlu gereksinim `Z7`, ayın işlemlerinin çekilip Python'da toplanmasını tarif eder. Bu projede `E3` ek puan maddesi gereği `GET /raporlar/aylik` toplamları doğrudan SQL `func.sum` ve `group_by` ile hesaplar; üretilen sonuç birebir aynıdır ve veritabanından daha az satır taşınır.
 - **Özet (`/`) ve Raporlar (`/raporlar`) ayrımı:** Önerilen React yapısında özet ve rapor tek sayfada (`OzetSayfasi`) gösterilirken, operasyonel görünüm (`/` — anlık toplam bakiye, ay özeti, bütçe çubukları, son 5 işlem ve hesap bakiyeleri) ile analitik inceleme (`/raporlar` — dönem gezgini, önceki aya kıyas, 6 aylık düz CSS eğilim grafiği, kategori yüzdeleri ve hesap nakit akışı) iki ayrı sayfaya ayrıldı. `/` sayfasında `?ay=` seçici ve `ButceCubugu` korunduğu için PDF `5.7` kontrol noktasıyla tam uyumludur.
-- **Yönetici panelinin iki sayfaya ayrılması ve çift yönlü rol koruması:** `/yonetim/ozet` yalnızca arka uç JSON ucu olarak bırakıldı; yönetici arayüzü ayrı üst menüyle `/yonetim` (Genel Bakış) ve `/yonetim/kategoriler` (Varsayılan Kategori Yönetimi — silme dâhil) olarak ayrıldı. Yöneticinin kişisel kullanıcı uçlarına erişimi de sunucuda `403` ile kapatıldı.
+- **Yönetici panelinin iki sayfaya ayrılması, çift yönlü rol koruması ve arşivleme (Soft Delete):** `/yonetim/ozet` yalnızca arka uç JSON ucu olarak bırakıldı; yönetici arayüzü ayrı üst menüyle `/yonetim` (Genel Bakış) ve `/yonetim/kategoriler` (Varsayılan Kategori Yönetimi) olarak ayrıldı. Yöneticinin kişisel kullanıcı uçlarına erişimi sunucuda `403` ile kapatıldı. Ayrıca varsayılan kategorilerde fiziksel silme ve kullanım sayısı sorgulaması yerine **arşivleme (`aktif=False`, soft delete)** benimsendi: silme/arşivleme her zaman `204` ile başarılı olur, yöneticiye hiçbir kategorinin kullanıcılar tarafından kullanılıp kullanılmadığı bilgisi sızdırılmaz ve geçmiş işlem/bütçe kayıtları bozulmaz. Varsayılan kategori türü sonradan değiştirilemez (`409`); ad değişikliğinde yöneticiye tüm kullanıcıların geçmiş kayıtlarını etkileyeceğine dair açık uyarı ve onay gösterilir.
 - **Ek veri tutarlılığı kuralları:** İşlem geçmişi bulunan hesapların türü ve açılış bakiyesinin değiştirilmesi (`409`), işlem/bütçede kullanılan kategorilerin türünün değiştirilmesi veya silinmesi (`409`), aynı ad ve türde ikinci hesap/kategori oluşturulması (`409`) ve `nakit` hesap bakiyesinin negatife düşmesi (`422`) sunucu tarafında engellendi.
 - **Sayfalama sınır sıkıştırması (`GET /islemler`):** Geçersiz `sayfa` değerleri (`0`, `-5`, `abc`) API'de `422` döndürürken, toplam sayfayı aşan pozitif sayfa numaraları son geçerli sayfaya sıkıştırılır; toplam kayıt ve geçerli sayfa `X-Toplam-Kayit`, `X-Mevcut-Sayfa`, `X-Toplam-Sayfa` başlıklarıyla istemciye bildirilir ve URL `{ replace: true }` ile düzeltilir.
 

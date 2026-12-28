@@ -48,7 +48,8 @@ export function IslemlerSayfasi() {
   );
 
   const kategorilerDurum = useYukle<Kategori[]>(
-    (signal) => istekGonder<Kategori[]>('/kategoriler', { token, signal }),
+    (signal) =>
+      istekGonder<Kategori[]>('/kategoriler?arsivli=true', { token, signal }),
     [token],
   );
 
@@ -186,7 +187,8 @@ export function IslemlerSayfasi() {
               <option value="">Tümü</option>
               {(kategorilerDurum.veri ?? []).map((k) => (
                 <option key={k.id} value={String(k.id)}>
-                  {k.ad} ({k.tur})
+                  {k.ad} ({k.tur}
+                  {k.aktif ? '' : ' — Arşivli'})
                 </option>
               ))}
             </select>

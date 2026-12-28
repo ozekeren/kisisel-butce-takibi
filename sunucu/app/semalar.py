@@ -122,7 +122,33 @@ class KategoriCikti(TabanModel):
     ad: str
     tur: str
     varsayilan: bool
+    aktif: bool = True
     kullanim_sayisi: int = 0
+
+
+class YonetimKategoriGuncelleGirdi(TabanModel):
+    """Varsayılan kategori adı güncellemesi; tür değişikliği gizlilik gereği kapalıdır."""
+
+    ad: str = Field(min_length=1, max_length=100)
+    tur: Literal["gelir", "gider"] | None = None
+
+    @field_validator("ad")
+    @classmethod
+    def ad_bos_olamaz(cls, v: str) -> str:
+        temiz = kategori_adi_temizle(v)
+        if not temiz:
+            raise ValueError("Kategori adı boş olamaz")
+        return temiz
+
+
+class YonetimKategoriCikti(TabanModel):
+    """Yönetici kategori yanıtı; kullanıcı kullanım sayısını gizlilik gereği içermez."""
+
+    id: int
+    ad: str
+    tur: str
+    varsayilan: bool = True
+    aktif: bool = True
 
 
 # --- İşlemler ---

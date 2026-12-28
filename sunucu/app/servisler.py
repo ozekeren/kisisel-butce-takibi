@@ -3,7 +3,7 @@ from datetime import date
 import math
 
 from fastapi import Depends, HTTPException, Response
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -178,6 +178,7 @@ class ButceServisi:
             ad=kategori.ad,
             tur=kategori.tur,
             varsayilan=kategori.kullanici_id is None,
+            aktif=kategori.aktif,
             kullanim_sayisi=kullanim_sayisi,
         )
 
@@ -401,7 +402,7 @@ class ButceServisi:
         stmt = select(Kategori).where(
             Kategori.tur == tur,
             or_(
-                Kategori.kullanici_id.is_(None),
+                and_(Kategori.kullanici_id.is_(None), Kategori.aktif.is_(True)),
                 Kategori.kullanici_id == self.kullanici_id,
             ),
         )
@@ -414,16 +415,34 @@ class ButceServisi:
                     detail="Bu türde aynı isimde bir kategori zaten mevcut",
                 )
 
-    def kategorileri_listele(self) -> list[KategoriCikti]:
+    def kategorileri_listele(self, arsivli: bool = False) -> list[KategoriCikti]:
+        kosul = or_(
+            and_(Kategori.kullanici_id.is_(None), Kategori.aktif.is_(True)),
+            Kategori.kullanici_id == self.kullanici_id,
+        )
+        if arsivli:
+            kullanilan_islem_kat = select(Islem.kategori_id).where(
+                Islem.kullanici_id == self.kullanici_id
+            )
+            kullanilan_butce_kat = select(Butce.kategori_id).where(
+                Butce.kullanici_id == self.kullanici_id
+            )
+            kosul = or_(
+                kosul,
+                and_(
+                    Kategori.kullanici_id.is_(None),
+                    Kategori.aktif.is_(False),
+                    or_(
+                        Kategori.id.in_(kullanilan_islem_kat),
+                        Kategori.id.in_(kullanilan_butce_kat),
+                    ),
+                ),
+            )
+
         stmt = (
             select(Kategori)
-            .where(
-                or_(
-                    Kategori.kullanici_id.is_(None),
-                    Kategori.kullanici_id == self.kullanici_id,
-                )
-            )
-            .order_by(Kategori.tur, Kategori.ad)
+            .where(kosul)
+            .order_by(Kategori.aktif.desc(), Kategori.tur, Kategori.ad)
         )
         kategoriler = list(self.db.execute(stmt).scalars().all())
         kisisel_idler = [k.id for k in kategoriler if k.kullanici_id is not None]
@@ -535,6 +554,11 @@ class ButceServisi:
     def islem_ekle(self, veri: IslemGirdi) -> IslemCikti:
         hesap = self._hesap_getir(veri.hesap_id)
         kategori = self._kategori_erisim_getir(veri.kategori_id)
+        if not kategori.aktif:
+            raise HTTPException(
+                status_code=422,
+                detail="Arşivlenmiş kategori ile yeni işlem oluşturulamaz",
+            )
 
         if hesap.tur == "nakit" and kategori.tur == "gider":
             if self._hesap_guncel_bakiye(hesap) - veri.tutar_kurus < 0:
@@ -560,6 +584,11 @@ class ButceServisi:
         eski_hesap = islem.hesap
         yeni_hesap = self._hesap_getir(veri.hesap_id)
         yeni_kategori = self._kategori_erisim_getir(veri.kategori_id)
+        if veri.kategori_id != islem.kategori_id and not yeni_kategori.aktif:
+            raise HTTPException(
+                status_code=422,
+                detail="Arşivlenmiş kategoriye geçiş yapılamaz",
+            )
 
         eski_etki = (
             islem.tutar_kurus if islem.kategori.tur == "gelir" else -islem.tutar_kurus
@@ -650,6 +679,11 @@ class ButceServisi:
 
     def butce_ekle(self, veri: ButceGirdi) -> ButceCikti:
         kategori = self._kategori_erisim_getir(veri.kategori_id)
+        if not kategori.aktif:
+            raise HTTPException(
+                status_code=422,
+                detail="Arşivlenmiş kategori için yeni bütçe tanımlanamaz",
+            )
         if kategori.tur != "gider":
             raise HTTPException(
                 status_code=422,
